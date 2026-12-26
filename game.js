@@ -1,4 +1,4 @@
-// Riftbound Tiếng Việt — RiftAtlas-Style Playmat Engine & 7-Step Interactive Tutorial
+// Riftbound Tiếng Việt — Giao Diện & Điều Khiển Trận Đấu (dùng logic từ engine.js)
 
 let uidCounter = 1;
 const nextUid = () => `u_${uidCounter++}`;
@@ -697,35 +697,31 @@ async function startTurn(who) {
   render();
   await sleep(180);
 
-  // B - BEGINNING (HOLD)
+  // B - BEGINNING (HOLD) — dùng RiftEngine.scoreHoldPhase để kiểm tra còn quân giữ sân mới tính điểm
   setPhase('BEGINNING');
-  let heldPoints = 0;
-  STATE.battlefields.forEach(bf => {
-    if (bf.owner === who) {
-      heldPoints++;
-      if (bf.onHold === 'draw1') {
-        drawCards(who, 1);
-        addLog(`🏛️ ${bf.name}: ${label} rút 1 lá bài!`, 'log-score');
-      } else if (bf.onHold === 'recruit1') {
-        p.base.push({
-          uid: nextUid(),
-          name: 'Tân Binh (Recruit)',
-          enName: 'Recruit Token',
-          type: 'unit',
-          cost: 0,
-          might: 1,
-          exhausted: true,
-          damage: 0,
-          imageUrl: bf.imageUrl,
-          desc: 'Đơn vị Tân Binh 1 Sức Mạnh.'
-        });
-        addLog(`🏛️ ${bf.name}: ${label} triệu hồi 1 Tân Binh (1 Sức Mạnh)!`, 'log-score');
-      }
+  const { heldPoints, heldBattlefields } = RiftEngine.scoreHoldPhase(STATE, who);
+  heldBattlefields.forEach(bf => {
+    if (bf.onHold === 'draw1') {
+      drawCards(who, 1);
+      addLog(`🏛️ ${bf.name}: ${label} rút 1 lá bài!`, 'log-score');
+    } else if (bf.onHold === 'recruit1') {
+      p.base.push({
+        uid: nextUid(),
+        name: 'Tân Binh (Recruit)',
+        enName: 'Recruit Token',
+        type: 'unit',
+        cost: 0,
+        might: 1,
+        exhausted: true,
+        damage: 0,
+        imageUrl: bf.imageUrl,
+        desc: 'Đơn vị Tân Binh 1 Sức Mạnh.'
+      });
+      addLog(`🏛️ ${bf.name}: ${label} triệu hồi 1 Tân Binh (1 Sức Mạnh)!`, 'log-score');
     }
   });
   if (heldPoints > 0) {
-    p.points += heldPoints;
-    addLog(`🏆 Giữ Vững (Hold): ${label} nhận +${heldPoints} điểm! (${p.points}/8)`, 'log-score');
+    addLog(`🏆 Giữ Vững (Hold): ${label} nhận +${heldPoints} điểm! (${p.points}/${STATE.winPoints})`, 'log-score');
     spawnVfxFloat(`+${heldPoints} ĐIỂM GIỮ VỮNG (HOLD)!`, who === 'player' ? 'cyan' : 'red');
     playSfx('score');
     if (checkWin()) return;
@@ -973,23 +969,17 @@ function onBattlefieldClick(bfIndex) {
   if (!isHumanTurn() || STATE.phase !== 'ACTION' || STATE.gameOver) return;
   if (!STATE.selectedUnitUid) return;
   const actor = getActiveHumanKey();
-  const opp = getOpponentOf(actor);
-  const unit = findUnitByUid(actor, STATE.selectedUnitUid);
-  if (!unit || unit.exhausted) return;
   const bf = STATE.battlefields[bfIndex];
-  const myLane = actor === 'player' ? bf.playerUnits : bf.aiUnits;
-  const oppLane = opp === 'player' ? bf.playerUnits : bf.aiUnits;
-  if (myLane.some(u => u.uid === unit.uid)) return;
 
   saveSnapshot();
-  removeUnit(actor, unit.uid, false);
-  unit.exhausted = true;
-  myLane.push(unit);
+  const res = RiftEngine.moveUnitToBattlefield(STATE, actor, STATE.selectedUnitUid, bfIndex);
+  if (!res.moved) return;
+
   STATE.selectedUnitUid = null;
-  addLog(`🏃 ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} di chuyển ${unit.name} vào ${bf.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
+  addLog(`🏃 ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} di chuyển ${res.unit.name} vào ${bf.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
   playSfx('move');
 
-  if (oppLane.length > 0) {
+  if (res.triggersShowdown) {
     openShowdown(bfIndex, actor);
   } else {
     conquerBattlefield(bfIndex, actor);
@@ -1118,30 +1108,39 @@ function renderShowdownModal() {
     aiEl.appendChild(card);
   });
 
-  const reactions = STATE.player.hand.filter(c => c.reaction);
+  const owners = RiftEngine.getShowdownReactionOwners(STATE.mode, getActiveHumanKey());
   const container = document.getElementById('sdReactions');
-  if (reactions.length === 0) {
-    container.innerHTML = '<span style="font-size:0.78rem;color:#8da2c0;">Không có Phép Phản Ứng trên tay.</span>';
-  } else {
-    container.innerHTML = '';
+  container.innerHTML = '';
+  let anyReaction = false;
+
+  owners.forEach(ownerKey => {
+    const reactions = STATE[ownerKey].hand.filter(c => c.reaction);
+    if (reactions.length === 0) return;
+    anyReaction = true;
+    const ownerLabel = ownerKey === 'player' ? (STATE.mode === 'pvp' ? 'P1' : 'Bạn') : 'P2';
     reactions.forEach(c => {
-      const canPay = getReadyRuneCount(STATE.player) >= c.cost;
+      const canPay = getReadyRuneCount(STATE[ownerKey]) >= c.cost;
       const btn = document.createElement('button');
       btn.className = 'btn btn-gold btn-sm';
       btn.disabled = !canPay;
-      btn.innerHTML = `${c.name} <span class="rb-badge-energy">${RB_ICONS.energy}${c.cost}</span>`;
+      btn.innerHTML = `${STATE.mode === 'pvp' ? `[${ownerLabel}] ` : ''}${c.name} <span class="rb-badge-energy">${RB_ICONS.energy}${c.cost}</span>`;
       btn.addEventListener('click', () => {
-        if (!spendEnergy(STATE.player, c.cost)) return;
-        STATE.player.trash.push(c);
-        STATE.player.hand = STATE.player.hand.filter(x => x.uid !== c.uid);
+        if (!spendEnergy(STATE[ownerKey], c.cost)) return;
+        STATE[ownerKey].trash.push(c);
+        STATE[ownerKey].hand = STATE[ownerKey].hand.filter(x => x.uid !== c.uid);
         const bonus = c.effect === 'combat_buff_3' ? 3 : 2;
-        sd.playerBonus += bonus;
-        addLog(`⚡ Bạn dùng Phản Ứng ${c.name} → +${bonus} Sức Mạnh!`, 'log-player');
+        if (ownerKey === 'player') sd.playerBonus += bonus;
+        else sd.aiBonus += bonus;
+        addLog(`⚡ ${ownerLabel} dùng Phản Ứng ${c.name} → +${bonus} Sức Mạnh!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
         renderShowdownModal();
         render();
       });
       container.appendChild(btn);
     });
+  });
+
+  if (!anyReaction) {
+    container.innerHTML = '<span style="font-size:0.78rem;color:#8da2c0;">Không có Phép Phản Ứng trên tay.</span>';
   }
 }
 
@@ -1183,7 +1182,9 @@ function resolveShowdown() {
   else if (bf.playerUnits.length > 0 && bf.aiUnits.length > 0) {
     if (sd.attacker === 'player') { STATE.player.base.push(...bf.playerUnits); bf.playerUnits = []; addLog('↩️ Bất phân thắng bại — đơn vị tấn công rút về Căn Cứ (giữ sát thương tới cuối lượt).', 'log-combat'); }
     else { STATE.ai.base.push(...bf.aiUnits); bf.aiUnits = []; addLog('↩️ Bất phân thắng bại — đơn vị AI rút về Căn Cứ.', 'log-combat'); }
+    RiftEngine.syncBattlefieldControl(bf);
   } else {
+    RiftEngine.syncBattlefieldControl(bf);
     addLog('💥 Hai bên Trade đổi mạng 1-1! Không ai kiểm soát Chiến Trường.', 'log-combat');
   }
 
@@ -1275,23 +1276,11 @@ async function runAITurn() {
 
 // --- UTILITIES ---
 function findUnitByUid(who, uid) {
-  const inBase = STATE[who].base.find(u => u.uid === uid);
-  if (inBase) return inBase;
-  for (const bf of STATE.battlefields) {
-    const found = (who === 'player' ? bf.playerUnits : bf.aiUnits).find(u => u.uid === uid);
-    if (found) return found;
-  }
-  return null;
+  return RiftEngine.findUnit(STATE, who, uid);
 }
 
 function removeUnit(who, uid, toTrash) {
-  const u = findUnitByUid(who, uid);
-  if (toTrash && u) STATE[who].trash.push(u);
-  STATE[who].base = STATE[who].base.filter(x => x.uid !== uid);
-  STATE.battlefields.forEach(bf => {
-    if (who === 'player') bf.playerUnits = bf.playerUnits.filter(x => x.uid !== uid);
-    else bf.aiUnits = bf.aiUnits.filter(x => x.uid !== uid);
-  });
+  RiftEngine.removeUnitFromBoard(STATE, who, uid, toTrash);
 }
 
 function updateCoachHint() {
