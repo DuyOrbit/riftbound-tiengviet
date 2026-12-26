@@ -1,0 +1,1632 @@
+// Riftbound Tiếng Việt — RiftAtlas-Style Playmat Engine & 7-Step Interactive Tutorial
+
+let uidCounter = 1;
+const nextUid = () => `u_${uidCounter++}`;
+
+const STATE = {
+  mode: 'ai', // 'ai' | 'pvp' | 'tutorial'
+  winPoints: 8,
+  lobbyP1Deck: 'jinx',
+  lobbyP2Deck: 'leesin',
+  lobbyBf1: 'ogn-275-298',
+  lobbyBf2: 'ogn-279-298',
+  turn: 1,
+  activePlayer: 'player',
+  phase: 'ACTION',
+  gameOver: false,
+  selectedUnitUid: null,
+  pendingCardTarget: null,
+  showdown: null,
+  battlefields: [],
+  player: null,
+  ai: null,
+  history: [], // For Rewind (Hoàn Tác)
+  soundEnabled: true,
+  tutorial: {
+    active: false,
+    step: 0
+  }
+};
+
+function isHumanTurn() {
+  if (STATE.mode === 'online') {
+    return (ONLINE.role === 'host' && STATE.activePlayer === 'player') ||
+           (ONLINE.role === 'guest' && STATE.activePlayer === 'ai');
+  }
+  return STATE.activePlayer === 'player' || STATE.mode === 'pvp';
+}
+
+function getActiveHumanKey() {
+  if (STATE.mode === 'online') return ONLINE.role === 'guest' ? 'ai' : 'player';
+  return STATE.mode === 'pvp' ? STATE.activePlayer : 'player';
+}
+
+function getOpponentOf(who) {
+  return who === 'player' ? 'ai' : 'player';
+}
+
+// --- OFFICIAL-STYLE RIFTBOUND SVG ICONS ---
+const RB_ICONS = {
+  energy: `<span class="rb-ico" title="Năng Lượng (Energy)"><svg viewBox="0 0 24 24" fill="none"><polygon points="12,2 21,7 21,17 12,22 3,17 3,7" fill="#0d1e38" stroke="#c89b3c" stroke-width="2.2"/><circle cx="12" cy="12" r="4" fill="#0ac8b9"/></svg></span>`,
+  might: `<span class="rb-ico" title="Sức Mạnh (Might)"><svg viewBox="0 0 24 24" fill="none"><path d="M12 2L20 12L12 22L4 12L12 2Z" fill="#e84057" stroke="#f0e6d2" stroke-width="1.8"/><path d="M12 6V18M8 12H16" stroke="#fff" stroke-width="1.8"/></svg></span>`,
+  exhaust: `<span class="rb-ico" title="Kiệt Sức (Exhaust)"><svg viewBox="0 0 24 24" fill="none"><path d="M17 7A7 7 0 1 0 19 14" stroke="#f1c40f" stroke-width="2.2" stroke-linecap="round"/><polygon points="19,4 21,10 15,8" fill="#f1c40f"/></svg></span>`
+};
+
+function formatRiftText(str) {
+  if (!str) return '';
+  return str
+    .replace(/:rb_energy_(\d+):/g, `<span class="rb-badge-energy">${RB_ICONS.energy}$1</span>`)
+    .replace(/:rb_might:/g, RB_ICONS.might)
+    .replace(/:rb_exhaust:/g, RB_ICONS.exhaust)
+    .replace(/:rb_rune_([a-z]+):/g, (_, d) => `<strong style="color:#c89b3c;">[${d.toUpperCase()}]</strong>`);
+}
+
+// --- WEB AUDIO SFX (NO EXTERNAL FILES NEEDED) ---
+let audioCtx = null;
+function playSfx(type) {
+  if (!STATE.soundEnabled) return;
+  try {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    const now = audioCtx.currentTime;
+
+    if (type === 'play') {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(320, now);
+      osc.frequency.exponentialRampToValueAtTime(520, now + 0.11);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.14);
+      osc.start(now); osc.stop(now + 0.14);
+    } else if (type === 'move') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(240, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.12);
+      gain.gain.setValueAtTime(0.1, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+      osc.start(now); osc.stop(now + 0.15);
+    } else if (type === 'score') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(523.25, now);
+      osc.frequency.setValueAtTime(659.25, now + 0.09);
+      osc.frequency.setValueAtTime(783.99, now + 0.18);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.36);
+      osc.start(now); osc.stop(now + 0.36);
+    } else if (type === 'combat') {
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(160, now);
+      osc.frequency.exponentialRampToValueAtTime(70, now + 0.22);
+      gain.gain.setValueAtTime(0.12, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+      osc.start(now); osc.stop(now + 0.25);
+    } else if (type === 'turn') {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(440, now);
+      osc.frequency.exponentialRampToValueAtTime(587, now + 0.15);
+      gain.gain.setValueAtTime(0.09, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+      osc.start(now); osc.stop(now + 0.2);
+    }
+  } catch (e) {}
+}
+
+function showVfxBanner(text) {
+  const el = document.getElementById('vfxBanner');
+  const txt = document.getElementById('vfxBannerText');
+  if (!el || !txt) return;
+  txt.textContent = text;
+  el.classList.remove('hidden');
+  requestAnimationFrame(() => el.classList.add('show'));
+  clearTimeout(el._t);
+  el._t = setTimeout(() => {
+    el.classList.remove('show');
+    setTimeout(() => el.classList.add('hidden'), 260);
+  }, 950);
+}
+
+function spawnVfxFloat(text, color = 'gold') {
+  const layer = document.getElementById('vfxLayer');
+  if (!layer) return;
+  const div = document.createElement('div');
+  div.className = `vfx-float ${color}`;
+  div.textContent = text;
+  layer.appendChild(div);
+  setTimeout(() => div.remove(), 1300);
+}
+
+function triggerSmartHint() {
+  if (STATE.activePlayer !== 'player' || STATE.phase !== 'ACTION' || STATE.gameOver) return;
+  clearTutorialHighlights();
+  const p = STATE.player;
+  const ready = getReadyRuneCount(p);
+
+  const readyUnit = p.base.find(u => !u.exhausted);
+  if (readyUnit) {
+    const el = document.querySelector('#playerBaseUnits .card:not(.exhausted)');
+    if (el) el.classList.add('tut-highlight');
+    setCoach(`✨ Gợi ý: Nhấn vào "${readyUnit.name}" đang Sẵn Sàng ở Căn Cứ rồi nhấn vào Chiến Trường để Chinh Phục (+1 điểm)!`);
+    playSfx('play');
+    return;
+  }
+
+  if (p.champion.inZone && ready >= p.champion.cost) {
+    const el = document.getElementById('playerChampSlot');
+    if (el) el.classList.add('tut-highlight');
+    setCoach(`✨ Gợi ý: Bạn đủ ${p.champion.cost} Cổ Ngữ — hãy nhấn vào Tướng Chủ Lực "${p.champion.name}" ở góc trái để triệu hồi!`);
+    playSfx('play');
+    return;
+  }
+
+  const playableCard = p.hand.find(c => c.cost <= ready && !c.reaction);
+  if (playableCard) {
+    const el = document.querySelector(`#playerHand .card[data-card-id="${playableCard.id}"]`);
+    if (el) el.classList.add('tut-highlight');
+    setCoach(`✨ Gợi ý: Hãy nhấn vào lá "${playableCard.name}" (${playableCard.cost} 💎) trên tay để đánh ra!`);
+    playSfx('play');
+    return;
+  }
+
+  const endBtn = document.getElementById('btnEndTurn');
+  if (endBtn) endBtn.classList.add('tut-highlight');
+  setCoach('✨ Gợi ý: Bạn đã hết nước đi chính. Hãy nhấn "KẾT THÚC LƯỢT" để sang lượt đối thủ!');
+  playSfx('turn');
+}
+
+const TUTORIAL_STEPS = [
+  {
+    step: 1,
+    title: 'Chào mừng đến với Bàn Đấu Riftbound!',
+    desc: 'Bên trái là Thanh Điểm Chiến Thắng (0→8). Ở giữa là 2 Chiến Trường. Bên dưới là Cổ Ngữ (tài nguyên) và Bài Trên Tay. Nhấn "Tiếp Tục" để bắt đầu nước đi đầu tiên!',
+    highlight: '#scoreTrackCol',
+    showNext: true
+  },
+  {
+    step: 2,
+    title: 'Triệu hồi Đơn vị Tăng Tốc (Accelerate)',
+    desc: 'Bạn đang có 2 Năng Lượng sẵn sàng. Hãy nhấn vào lá "Legion Rearguard" (chi phí 2 Năng Lượng) đang phát sáng vàng trên tay để triệu hồi vào Căn Cứ!',
+    highlight: '.card[data-card-id="ogn-010-298"]',
+    showNext: false
+  },
+  {
+    step: 3,
+    title: 'Di chuyển & Chinh Phục (Conquer +1 điểm)',
+    desc: 'Legion Rearguard có Tăng Tốc nên Sẵn Sàng ngay! Hãy nhấn vào nó ở Căn Cứ, rồi nhấn vào CHIẾN TRƯỜNG BÊN TRÁI để chiếm cứ điểm và nhận +1 Điểm!',
+    highlight: '#playerBaseMat',
+    showNext: false
+  },
+  {
+    step: 4,
+    title: 'Kết Thúc Lượt & Học Cơ Chế Giữ Vững (Hold)',
+    desc: 'Tuyệt vời! Bạn vừa nhận +1 điểm Chinh Phục. Giờ hãy nhấn "KẾT THÚC LƯỢT" ở góc phải dưới. Đầu lượt sau bạn sẽ tự động nhận thêm +1 điểm Giữ Vững (Hold) và 2 Cổ Ngữ mới!',
+    highlight: '#btnEndTurn',
+    showNext: false
+  },
+  {
+    step: 5,
+    title: 'Triệu hồi Tướng Chủ Lực (Chosen Champion)',
+    desc: 'Đầu lượt 2 bạn đã nhận +1 điểm Hold và có 4 Năng Lượng! Hãy nhấn vào lá Tướng Chủ Lực JINX ở góc trái dưới để triệu hồi ra sân (chi phí 3 Năng Lượng)!',
+    highlight: '#playerChampSlot',
+    showNext: false
+  },
+  {
+    step: 6,
+    title: 'Giao Tranh (Showdown) & Phép Phản Ứng',
+    desc: 'Jinx có Tăng Tốc! Hãy nhấn vào Jinx ở Căn Cứ rồi nhấn vào Chiến Trường đang có lính AI (hoặc Chiến Trường bên phải). Trong cửa sổ Showdown, hãy dùng phép "Cleave" (+3 Sức Mạnh) rồi Giải Quyết!',
+    highlight: '#playerBaseMat',
+    showNext: false
+  },
+  {
+    step: 7,
+    title: '🎉 Hoàn Thành Tutorial — Bạn Đã Sẵn Sàng Thực Chiến!',
+    desc: 'Bạn đã nắm trọn luật chơi Riftbound (ABCD, Cổ Ngữ, Chinh Phục, Giữ Vững, Tướng Chủ Lực, Showdown & Phản Ứng). Hãy nhấn "Tiếp Tục" để đánh tự do tới 8 điểm chiến thắng!',
+    highlight: null,
+    showNext: true
+  }
+];
+
+// --- HELPERS ---
+function shuffle(arr) {
+  const copy = [...arr];
+  for (let i = copy.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [copy[i], copy[j]] = [copy[j], copy[i]];
+  }
+  return copy;
+}
+
+function buildMainDeck(deckDef) {
+  const list = [];
+  for (const c of deckDef.cards) {
+    for (let i = 0; i < (c.copies || 2); i++) {
+      list.push({ ...c, uid: nextUid() });
+    }
+  }
+  return shuffle(list);
+}
+
+function buildRuneDeck(domains) {
+  const runes = [];
+  for (let i = 0; i < 12; i++) {
+    const d = domains[i % domains.length];
+    runes.push({ uid: nextUid(), domain: d, exhausted: false });
+  }
+  return shuffle(runes);
+}
+
+function createPlayerState(deckDef) {
+  return {
+    deckDef,
+    points: 0,
+    mainDeck: buildMainDeck(deckDef),
+    runeDeck: buildRuneDeck(deckDef.domains),
+    runes: [],
+    hand: [],
+    base: [],
+    trash: [],
+    champion: { ...deckDef.champion, uid: nextUid(), inZone: true },
+    conqueredThisTurn: {}
+  };
+}
+
+function saveSnapshot() {
+  if (STATE.activePlayer !== 'player') return;
+  const snap = JSON.stringify({
+    turn: STATE.turn,
+    player: STATE.player,
+    ai: STATE.ai,
+    battlefields: STATE.battlefields
+  });
+  STATE.history.push(snap);
+  if (STATE.history.length > 15) STATE.history.shift();
+}
+
+function rewindTurn() {
+  if (STATE.history.length === 0 || STATE.activePlayer !== 'player' || STATE.showdown) {
+    setCoach('ℹ️ Không có nước đi nào trước đó để Hoàn Tác.');
+    return;
+  }
+  const snap = JSON.parse(STATE.history.pop());
+  STATE.turn = snap.turn;
+  STATE.player = snap.player;
+  STATE.ai = snap.ai;
+  STATE.battlefields = snap.battlefields;
+  STATE.selectedUnitUid = null;
+  STATE.pendingCardTarget = null;
+  addLog('↩️ Đã Hoàn Tác (Rewind) về trạng thái trước đó.', 'log-player');
+  render();
+}
+
+function getReadyRuneCount(p) {
+  return p.runes.filter(r => !r.exhausted).length;
+}
+
+function spendEnergy(p, cost) {
+  if (getReadyRuneCount(p) < cost) return false;
+  let remaining = cost;
+  for (const r of p.runes) {
+    if (!r.exhausted && remaining > 0) {
+      r.exhausted = true;
+      remaining--;
+    }
+  }
+  return true;
+}
+
+function drawCards(who, count) {
+  const p = STATE[who];
+  for (let i = 0; i < count; i++) {
+    if (p.mainDeck.length > 0 && p.hand.length < 10) {
+      p.hand.push(p.mainDeck.pop());
+    }
+  }
+}
+
+function addLog(text, type = '') {
+  const list = document.getElementById('logList');
+  if (!list) return;
+  const div = document.createElement('div');
+  div.className = `log-entry ${type}`;
+  div.textContent = text;
+  list.prepend(div);
+}
+
+function setCoach(msg) {
+  const el = document.getElementById('coachText');
+  if (el) el.textContent = msg;
+}
+
+function setPhase(phase) {
+  STATE.phase = phase;
+  document.querySelectorAll('.phase-step').forEach(pill => {
+    pill.classList.toggle('active', pill.dataset.phase === phase);
+  });
+}
+
+// --- TUTORIAL CONTROLLER ---
+function startTutorial() {
+  const jinxDeck = STARTER_DECKS.find(d => d.id === 'jinx');
+  const leeDeck = STARTER_DECKS.find(d => d.id === 'leesin');
+
+  STATE.turn = 1;
+  STATE.activePlayer = 'player';
+  STATE.gameOver = false;
+  STATE.selectedUnitUid = null;
+  STATE.pendingCardTarget = null;
+  STATE.showdown = null;
+  STATE.history = [];
+  STATE.tutorial = { active: true, step: 1 };
+
+  STATE.player = createPlayerState(jinxDeck);
+  STATE.ai = createPlayerState(leeDeck);
+
+  // Curate starting hand for Tutorial: Legion Rearguard (2), Cleave (1), Hextech Ray (1), Pouty Poro (2)
+  const wantIds = ['ogn-010-298', 'ogn-004-298', 'ogn-009-298', 'ogn-013-298'];
+  wantIds.forEach(id => {
+    const idx = STATE.player.mainDeck.findIndex(c => c.id === id);
+    if (idx !== -1) STATE.player.hand.push(STATE.player.mainDeck.splice(idx, 1)[0]);
+  });
+  drawCards('ai', 4);
+
+  // Pick 2 clear battlefields
+  STATE.battlefields = BATTLEFIELDS_POOL.slice(0, 2).map(bf => ({
+    ...bf,
+    owner: null,
+    playerUnits: [],
+    aiUnits: []
+  }));
+
+  // Place 1 AI defender on Battlefield 2 for Step 6 Showdown!
+  const aiStarter = STATE.ai.mainDeck.find(c => c.id === 'ogn-052-298') || STATE.ai.mainDeck[0];
+  STATE.battlefields[1].aiUnits.push({ ...aiStarter, uid: nextUid(), exhausted: false, damage: 0 });
+  STATE.battlefields[1].owner = 'ai';
+
+  document.getElementById('logList').innerHTML = '';
+  document.getElementById('deckModal').classList.add('hidden');
+  document.getElementById('lobbyScreen').classList.add('hidden');
+  document.getElementById('modeBadge').textContent = '🎓 Chế Độ Tutorial';
+  STATE.mode = 'tutorial';
+  STATE.winPoints = 8;
+
+  addLog('🎓 Bắt đầu Tutorial Riftbound Tiếng Việt (7 bước)!', 'log-score');
+  startTurn('player');
+  updateTutorialUI();
+}
+
+function advanceTutorial(toStep) {
+  if (!STATE.tutorial.active) return;
+  if (toStep) STATE.tutorial.step = toStep;
+  else STATE.tutorial.step++;
+
+  if (STATE.tutorial.step > TUTORIAL_STEPS.length) {
+    exitTutorial();
+    return;
+  }
+  updateTutorialUI();
+}
+
+function exitTutorial() {
+  STATE.tutorial.active = false;
+  document.getElementById('tutorialBanner').classList.add('hidden');
+  document.getElementById('modeBadge').textContent = 'Đấu Tập 1v1';
+  clearTutorialHighlights();
+  updateCoachHint();
+}
+
+function clearTutorialHighlights() {
+  document.querySelectorAll('.tut-highlight').forEach(el => el.classList.remove('tut-highlight'));
+}
+
+function updateTutorialUI() {
+  const banner = document.getElementById('tutorialBanner');
+  clearTutorialHighlights();
+  if (!STATE.tutorial.active) {
+    banner.classList.add('hidden');
+    return;
+  }
+  const info = TUTORIAL_STEPS.find(s => s.step === STATE.tutorial.step);
+  if (!info) return;
+
+  banner.classList.remove('hidden');
+  document.getElementById('tutStepBadge').textContent = `BƯỚC ${info.step}/7`;
+  document.getElementById('tutTitle').textContent = info.title;
+  document.getElementById('tutDesc').textContent = info.desc;
+  document.getElementById('btnTutNext').classList.toggle('hidden', !info.showNext);
+
+  if (info.highlight) {
+    setTimeout(() => {
+      const target = document.querySelector(info.highlight);
+      if (target) target.classList.add('tut-highlight');
+    }, 60);
+  }
+}
+
+// --- INITIALIZATION ---
+function initUI() {
+  const deckGrid = document.getElementById('deckGrid');
+  deckGrid.innerHTML = '';
+  STARTER_DECKS.forEach(deck => {
+    const div = document.createElement('div');
+    div.className = 'deck-option';
+    const domainNames = deck.domains.map(d => `${DOMAINS[d].icon} ${DOMAINS[d].name}`).join(' • ');
+    div.innerHTML = `
+      <img class="deck-preview-art" src="${deck.champion.imageUrl}" alt="${deck.name}" />
+      <h3>${deck.emoji} ${deck.name}</h3>
+      <div class="deck-domains">${domainNames}</div>
+      <p>${deck.description}</p>
+      <button class="btn btn-primary" style="margin-top:auto;">Chọn Bộ Bài Này</button>
+    `;
+    div.addEventListener('click', () => startGame(deck.id));
+    deckGrid.appendChild(div);
+  });
+
+  const glossaryGrid = document.getElementById('glossaryGrid');
+  glossaryGrid.innerHTML = GLOSSARY.map(g => `
+    <div class="glossary-item"><strong>${g.term}</strong><span>${g.desc}</span></div>
+  `).join('');
+
+  // Lobby deck pills & tabs
+  renderLobbyPills();
+  document.getElementById('navPlay').addEventListener('click', () => switchLobbyTab('play'));
+  document.getElementById('navDeckBuilder').addEventListener('click', () => switchLobbyTab('deckbuilder'));
+  document.getElementById('dbSearch').addEventListener('input', renderDeckBuilderCatalog);
+  document.getElementById('dbDomainFilter').addEventListener('change', renderDeckBuilderCatalog);
+  document.getElementById('dbTypeFilter').addEventListener('change', renderDeckBuilderCatalog);
+  document.getElementById('btnDbClear').addEventListener('click', () => {
+    DB_STATE.customCards = [];
+    renderCustomDeckList();
+  });
+  document.getElementById('btnDbSaveAndPlay').addEventListener('click', saveCustomDeckAndPlay);
+  document.getElementById('cardModeTutorial').addEventListener('click', startTutorial);
+  document.getElementById('navTutorial').addEventListener('click', startTutorial);
+  document.getElementById('navGuide').addEventListener('click', () => {
+    document.getElementById('guideModal').classList.remove('hidden');
+  });
+  document.getElementById('cardModeAI').addEventListener('click', () => {
+    startGame(STATE.lobbyP1Deck, STATE.lobbyP2Deck, 'ai');
+  });
+  document.getElementById('cardModePvP').addEventListener('click', () => {
+    document.getElementById('onlineModal').classList.remove('hidden');
+  });
+  if (typeof initOnlineUI === 'function') initOnlineUI();
+  document.querySelectorAll('#winPointPills .pill-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#winPointPills .pill-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      STATE.winPoints = parseInt(btn.dataset.pts, 10) || 8;
+    });
+  });
+
+  document.getElementById('btnModalTutorial').addEventListener('click', startTutorial);
+  document.getElementById('btnStartTutorial').addEventListener('click', startTutorial);
+  document.getElementById('btnTutNext').addEventListener('click', () => advanceTutorial());
+  document.getElementById('btnTutSkip').addEventListener('click', exitTutorial);
+  document.getElementById('btnRewind').addEventListener('click', rewindTurn);
+  document.getElementById('btnSmartHint').addEventListener('click', triggerSmartHint);
+  document.getElementById('btnSound').addEventListener('click', (e) => {
+    STATE.soundEnabled = !STATE.soundEnabled;
+    e.currentTarget.textContent = STATE.soundEnabled ? '🔊' : '🔇';
+    e.currentTarget.classList.toggle('active', STATE.soundEnabled);
+  });
+
+  document.getElementById('btnToggleLog').addEventListener('click', () => {
+    document.getElementById('logDrawer').classList.toggle('hidden');
+  });
+  document.getElementById('btnCloseLog').addEventListener('click', () => {
+    document.getElementById('logDrawer').classList.add('hidden');
+  });
+  document.getElementById('btnGuide').addEventListener('click', () => {
+    document.getElementById('guideModal').classList.remove('hidden');
+  });
+  document.getElementById('btnCloseGuide').addEventListener('click', () => {
+    document.getElementById('guideModal').classList.add('hidden');
+  });
+  document.getElementById('btnNewGame').addEventListener('click', () => {
+    document.getElementById('lobbyScreen').classList.remove('hidden');
+  });
+  document.getElementById('btnPlayAgain').addEventListener('click', () => {
+    document.getElementById('gameOverModal').classList.add('hidden');
+    document.getElementById('lobbyScreen').classList.remove('hidden');
+  });
+  document.getElementById('btnEndTurn').addEventListener('click', () => {
+    if (isHumanTurn() && STATE.phase === 'ACTION' && !STATE.gameOver) {
+      endTurn(STATE.activePlayer);
+    }
+  });
+  document.getElementById('btnResolveShowdown').addEventListener('click', resolveShowdown);
+}
+
+function renderLobbyPills() {
+  const renderFor = (containerId, currentId, onPick) => {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    el.innerHTML = '';
+    STARTER_DECKS.forEach(d => {
+      const btn = document.createElement('button');
+      btn.className = `deck-pill ${d.id === currentId ? 'active' : ''}`;
+      const shortName = d.name.split('—')[0].trim();
+      btn.innerHTML = `<img src="${d.champion.imageUrl}" alt="${shortName}" /><span>${shortName}</span>`;
+      btn.addEventListener('click', () => {
+        onPick(d.id);
+        renderLobbyPills();
+      });
+      el.appendChild(btn);
+    });
+  };
+  renderFor('p1DeckPills', STATE.lobbyP1Deck, id => { STATE.lobbyP1Deck = id; });
+  renderFor('p2DeckPills', STATE.lobbyP2Deck, id => { STATE.lobbyP2Deck = id; });
+
+  const renderBfFor = (containerId, currentId, onPick) => {
+    const el = document.getElementById(containerId);
+    if (!el) return;
+    el.innerHTML = '';
+    BATTLEFIELDS_POOL.forEach(bf => {
+      const btn = document.createElement('button');
+      btn.className = `deck-pill ${bf.id === currentId ? 'active' : ''}`;
+      btn.innerHTML = `<img src="${bf.imageUrl}" alt="${bf.name}" /><span>${bf.name}</span>`;
+      attachTooltip(btn, bf);
+      btn.addEventListener('click', () => {
+        onPick(bf.id);
+        renderLobbyPills();
+      });
+      el.appendChild(btn);
+    });
+  };
+  renderBfFor('bf1Pills', STATE.lobbyBf1, id => { STATE.lobbyBf1 = id; });
+  renderBfFor('bf2Pills', STATE.lobbyBf2, id => { STATE.lobbyBf2 = id; });
+}
+
+function startGame(playerDeckId, opponentDeckId = null, mode = 'ai') {
+  const playerDeck = STARTER_DECKS.find(d => d.id === playerDeckId) || STARTER_DECKS[0];
+  const otherDecks = STARTER_DECKS.filter(d => d.id !== playerDeck.id);
+  const aiDeck = (opponentDeckId && STARTER_DECKS.find(d => d.id === opponentDeckId)) || otherDecks[Math.floor(Math.random() * otherDecks.length)];
+
+  STATE.mode = mode;
+  STATE.turn = 1;
+  STATE.activePlayer = 'player';
+  STATE.gameOver = false;
+  STATE.selectedUnitUid = null;
+  STATE.pendingCardTarget = null;
+  STATE.showdown = null;
+  STATE.history = [];
+  STATE.tutorial = { active: false, step: 0 };
+
+  STATE.player = createPlayerState(playerDeck);
+  STATE.ai = createPlayerState(aiDeck);
+
+  const bf1 = BATTLEFIELDS_POOL.find(b => b.id === STATE.lobbyBf1) || BATTLEFIELDS_POOL[0];
+  const bf2 = BATTLEFIELDS_POOL.find(b => b.id === STATE.lobbyBf2) || BATTLEFIELDS_POOL[1];
+  STATE.battlefields = [bf1, bf2].map(bf => ({
+    ...bf,
+    owner: null,
+    playerUnits: [],
+    aiUnits: []
+  }));
+
+  drawCards('player', 4);
+  drawCards('ai', 4);
+
+  document.getElementById('logList').innerHTML = '';
+  document.getElementById('deckModal').classList.add('hidden');
+  document.getElementById('lobbyScreen').classList.add('hidden');
+  document.getElementById('tutorialBanner').classList.add('hidden');
+  document.getElementById('modeBadge').textContent = mode === 'online'
+    ? (ONLINE.role === 'host' ? `🌐 Online (${ONLINE.roomCode})` : '🌐 Online (Khách)')
+    : mode === 'pvp' ? '👥 Đấu 1v1 Chung Máy' : '🤖 Đấu Tập 1v1 AI';
+
+  const oppLabel = mode === 'pvp' ? 'Người Chơi 2' : 'AI';
+  addLog(`🎮 Trận đấu bắt đầu (${STATE.winPoints} điểm thắng)! Bạn (${playerDeck.name}) vs ${oppLabel} (${aiDeck.name}).`, 'log-score');
+  render();
+  openMulliganModal('player', () => startTurn('player'));
+}
+
+// --- OFFICIAL RIFTBOUND MULLIGAN (4 STARTING CARDS, SWAP UP TO 2) ---
+function openMulliganModal(who, onDone) {
+  const p = STATE[who];
+  const selected = new Set();
+  const modal = document.getElementById('mulliganModal');
+  const container = document.getElementById('mulliganHand');
+  const confirmBtn = document.getElementById('btnConfirmMulligan');
+
+  function drawMulliganUI() {
+    container.innerHTML = '';
+    p.hand.forEach(c => {
+      const wrap = document.createElement('div');
+      wrap.className = `mulligan-card-wrap ${selected.has(c.uid) ? 'marked' : ''}`;
+      wrap.innerHTML = `
+        <div class="card"><img class="card-art" src="${c.imageUrl}" alt="${c.name}" /></div>
+        <span class="mulligan-tag">ĐỔI LÁ NÀY</span>
+      `;
+      attachTooltip(wrap.querySelector('.card'), c);
+      wrap.addEventListener('click', () => {
+        if (selected.has(c.uid)) selected.delete(c.uid);
+        else if (selected.size < 2) selected.add(c.uid);
+        drawMulliganUI();
+      });
+      container.appendChild(wrap);
+    });
+    confirmBtn.textContent = selected.size > 0
+      ? `Đổi ${selected.size} Lá & Bắt Đầu Trận ➔`
+      : 'Giữ Nguyên 4 Lá & Bắt Đầu Trận ➔';
+  }
+
+  drawMulliganUI();
+  modal.classList.remove('hidden');
+
+  const onConfirm = () => {
+    confirmBtn.removeEventListener('click', onConfirm);
+    if (selected.size > 0) {
+      const toRecycle = p.hand.filter(c => selected.has(c.uid));
+      p.hand = p.hand.filter(c => !selected.has(c.uid));
+      drawCards(who, toRecycle.length);
+      // Put recycled cards at bottom of Main Deck (index 0)
+      p.mainDeck.unshift(...toRecycle);
+      addLog(`🔄 Mulligan: Bạn đã đổi ${toRecycle.length} lá bài đầu trận.`, 'log-player');
+    } else {
+      addLog('✋ Mulligan: Bạn giữ nguyên 4 lá bài khởi đầu.', 'log-player');
+    }
+    modal.classList.add('hidden');
+    onDone();
+  };
+  confirmBtn.addEventListener('click', onConfirm);
+}
+
+// --- TURN FLOW (ABCD -> ACTION -> ENDING) ---
+async function startTurn(who) {
+  if (STATE.gameOver) return;
+  STATE.activePlayer = who;
+  STATE.selectedUnitUid = null;
+  STATE.pendingCardTarget = null;
+  const p = STATE[who];
+  p.conqueredThisTurn = {};
+
+  const label = who === 'player' ? 'BẠN' : 'AI';
+  addLog(`━━━ Lượt ${STATE.turn} — Lượt của ${label} ━━━`, who === 'player' ? 'log-player' : 'log-ai');
+  showVfxBanner(who === 'player' ? `LƯỢT ${STATE.turn} — LƯỢT CỦA BẠN` : `LƯỢT ${STATE.turn} — LƯỢT ĐỐI THỦ`);
+  playSfx('turn');
+
+  // A - AWAKEN
+  setPhase('AWAKEN');
+  p.runes.forEach(r => (r.exhausted = false));
+  p.base.forEach(u => (u.exhausted = false));
+  STATE.battlefields.forEach(bf => {
+    (who === 'player' ? bf.playerUnits : bf.aiUnits).forEach(u => (u.exhausted = false));
+  });
+  render();
+  await sleep(180);
+
+  // B - BEGINNING (HOLD)
+  setPhase('BEGINNING');
+  let heldPoints = 0;
+  STATE.battlefields.forEach(bf => {
+    if (bf.owner === who) {
+      heldPoints++;
+      if (bf.onHold === 'draw1') {
+        drawCards(who, 1);
+        addLog(`🏛️ ${bf.name}: ${label} rút 1 lá bài!`, 'log-score');
+      } else if (bf.onHold === 'recruit1') {
+        p.base.push({
+          uid: nextUid(),
+          name: 'Tân Binh (Recruit)',
+          enName: 'Recruit Token',
+          type: 'unit',
+          cost: 0,
+          might: 1,
+          exhausted: true,
+          damage: 0,
+          imageUrl: bf.imageUrl,
+          desc: 'Đơn vị Tân Binh 1 Sức Mạnh.'
+        });
+        addLog(`🏛️ ${bf.name}: ${label} triệu hồi 1 Tân Binh (1 Sức Mạnh)!`, 'log-score');
+      }
+    }
+  });
+  if (heldPoints > 0) {
+    p.points += heldPoints;
+    addLog(`🏆 Giữ Vững (Hold): ${label} nhận +${heldPoints} điểm! (${p.points}/8)`, 'log-score');
+    spawnVfxFloat(`+${heldPoints} ĐIỂM GIỮ VỮNG (HOLD)!`, who === 'player' ? 'cyan' : 'red');
+    playSfx('score');
+    if (checkWin()) return;
+  }
+  render();
+  await sleep(180);
+
+  // C - CHANNEL
+  setPhase('CHANNEL');
+  for (let i = 0; i < 2; i++) {
+    if (p.runeDeck.length > 0) p.runes.push(p.runeDeck.pop());
+  }
+  render();
+  await sleep(180);
+
+  // D - DRAW
+  setPhase('DRAW');
+  drawCards(who, 1);
+  render();
+  await sleep(140);
+
+  // ACTION
+  setPhase('ACTION');
+  render();
+
+  if (who === 'player' || STATE.mode === 'pvp' || STATE.mode === 'online') {
+    if (STATE.mode === 'online') broadcastOnlineState();
+    if (STATE.tutorial.active && STATE.tutorial.step === 4 && STATE.turn === 2) {
+      advanceTutorial(5);
+    } else if (STATE.tutorial.active) {
+      updateTutorialUI();
+    } else {
+      updateCoachHint();
+    }
+  } else {
+    setCoach('🤖 Đối thủ AI đang thực hiện lượt...');
+    await runAITurn();
+  }
+}
+
+async function endTurn(who) {
+  if (STATE.gameOver) return;
+  setPhase('ENDING');
+  STATE.selectedUnitUid = null;
+  STATE.pendingCardTarget = null;
+  getAllUnitsOf('player').forEach(u => (u.damage = 0));
+  getAllUnitsOf('ai').forEach(u => (u.damage = 0));
+  render();
+  await sleep(200);
+
+  const nextWho = who === 'player' ? 'ai' : 'player';
+  if (who === 'ai') STATE.turn++;
+
+  if (STATE.mode === 'pvp') {
+    // Show Pass-and-Play privacy handoff modal!
+    document.getElementById('playerHand').innerHTML = '';
+    const nextLabel = nextWho === 'player' ? 'NGƯỜI CHƠI 1 (Xanh)' : 'NGƯỜI CHƠI 2 (Đỏ)';
+    document.getElementById('handoffTitle').textContent = `🔄 Chuyển Lượt Cho ${nextLabel}`;
+    const modal = document.getElementById('handoffModal');
+    modal.classList.remove('hidden');
+    const btn = document.getElementById('btnHandoffReady');
+    const handler = () => {
+      btn.removeEventListener('click', handler);
+      modal.classList.add('hidden');
+      startTurn(nextWho);
+    };
+    btn.addEventListener('click', handler);
+    return;
+  }
+
+  startTurn(nextWho);
+}
+
+function checkWin() {
+  const goal = STATE.winPoints || 8;
+  if (STATE.player.points >= goal && STATE.player.points > STATE.ai.points) {
+    STATE.gameOver = true;
+    showGameOver(true);
+    return true;
+  }
+  if (STATE.ai.points >= goal && STATE.ai.points > STATE.player.points) {
+    STATE.gameOver = true;
+    showGameOver(false);
+    return true;
+  }
+  return false;
+}
+
+function showGameOver(playerWon) {
+  document.getElementById('gameOverTitle').textContent = playerWon ? '🏆 BẠN ĐÃ CHIẾN THẮNG!' : '💀 ĐỐI THỦ AI ĐÃ THẮNG!';
+  document.getElementById('gameOverDesc').textContent = playerWon
+    ? `Chúc mừng! Bạn đạt ${STATE.player.points} điểm trước AI (${STATE.ai.points} điểm) sau ${STATE.turn} lượt.`
+    : `AI đã đạt ${STATE.ai.points} điểm trước bạn (${STATE.player.points} điểm). Hãy thử lại nhé!`;
+  document.getElementById('gameOverModal').classList.remove('hidden');
+}
+
+function getAllUnitsOf(who) {
+  const list = [...STATE[who].base];
+  STATE.battlefields.forEach(bf => list.push(...(who === 'player' ? bf.playerUnits : bf.aiUnits)));
+  return list;
+}
+
+function sleep(ms) { return new Promise(res => setTimeout(res, ms)); }
+
+// --- PLAYER ACTIONS ---
+function onHandCardClick(cardUid) {
+  if (!isHumanTurn() || STATE.phase !== 'ACTION' || STATE.gameOver) return;
+  const actor = getActiveHumanKey();
+  const opp = getOpponentOf(actor);
+  const p = STATE[actor];
+  const idx = p.hand.findIndex(c => c.uid === cardUid);
+  if (idx === -1) return;
+  const card = p.hand[idx];
+
+  if (getReadyRuneCount(p) < card.cost) {
+    setCoach(`⚠️ Không đủ Năng Lượng! "${card.name}" cần ${card.cost} Năng Lượng (bạn đang có ${getReadyRuneCount(p)}).`);
+    return;
+  }
+
+  saveSnapshot();
+  STATE.selectedUnitUid = null;
+
+  if (card.type === 'unit') {
+    spendEnergy(p, card.cost);
+    p.hand.splice(idx, 1);
+    const unit = { ...card, exhausted: !card.haste, damage: 0 };
+    p.base.push(unit);
+    addLog(`🃏 ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} triệu hồi ${unit.name} (${unit.might} Sức Mạnh).`, actor === 'player' ? 'log-player' : 'log-ai');
+    playSfx('play');
+    if (unit.onPlay === 'draw1') drawCards(actor, 1);
+    render();
+    if (STATE.tutorial.active && STATE.tutorial.step === 2) advanceTutorial(3);
+    else updateCoachHint();
+  } else if (card.type === 'spell') {
+    if (card.effect === 'draw_2') {
+      spendEnergy(p, card.cost);
+      p.hand.splice(idx, 1);
+      p.trash.push(card);
+      drawCards(actor, 2);
+      addLog(`✨ ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} dùng ${card.name}: Rút 2 lá bài!`, actor === 'player' ? 'log-player' : 'log-ai');
+      render();
+      updateCoachHint();
+    } else if (card.effect === 'dmg_2' || card.effect === 'dmg_3') {
+      if (getAllUnitsOf(opp).length === 0) {
+        setCoach('⚠️ Chưa có đơn vị địch nào trên sân để dùng phép sát thương!');
+        return;
+      }
+      const dmg = card.effect === 'dmg_3' ? 3 : 2;
+      STATE.pendingCardTarget = { cardUid: card.uid, type: 'dmg', amount: dmg, name: card.name, cost: card.cost };
+      setCoach(`🎯 Nhấn vào 1 đơn vị ĐỊCH trên sân để gây ${dmg} sát thương!`);
+      render();
+    } else if (card.reaction) {
+      setCoach(`⚡ "${card.name}" là Phép Phản Ứng — hãy dùng trong cửa sổ Giao Tranh (Showdown)!`);
+    }
+  } else if (card.type === 'gear') {
+    if (getAllUnitsOf(actor).length === 0) {
+      setCoach('⚠️ Cần có ít nhất 1 đơn vị của bạn trên sân để gắn Trang Bị!');
+      return;
+    }
+    STATE.pendingCardTarget = { cardUid: card.uid, type: 'gear', amount: 2, name: card.name, cost: card.cost };
+    setCoach(`🛠️ Chọn 1 đơn vị CỦA BẠN để gắn "${card.name}" (+2 Sức Mạnh)!`);
+    render();
+  }
+}
+
+function onPlayChampionClick() {
+  if (!isHumanTurn() || STATE.phase !== 'ACTION' || STATE.gameOver) return;
+  const actor = getActiveHumanKey();
+  const p = STATE[actor];
+  if (!p.champion || !p.champion.inZone) return;
+  if (getReadyRuneCount(p) < p.champion.cost) {
+    setCoach(`⚠️ Tướng Chủ Lực "${p.champion.name}" cần ${p.champion.cost} Năng Lượng sẵn sàng.`);
+    return;
+  }
+  saveSnapshot();
+  spendEnergy(p, p.champion.cost);
+  p.champion.inZone = false;
+  const unit = { ...p.champion, exhausted: !p.champion.haste, damage: 0 };
+  p.base.push(unit);
+  addLog(`👑 ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} triệu hồi Tướng Chủ Lực ${unit.name} (${unit.might} Sức Mạnh)!`, actor === 'player' ? 'log-player' : 'log-ai');
+  playSfx('score');
+  spawnVfxFloat(`👑 TRIỆU HỒI ${unit.name}!`, actor === 'player' ? 'cyan' : 'red');
+  if (unit.onPlay === 'draw1') drawCards(actor, 1);
+  render();
+  if (STATE.tutorial.active && STATE.tutorial.step === 5) advanceTutorial(6);
+  else updateCoachHint();
+}
+
+function onUnitClick(owner, unitUid) {
+  if (!isHumanTurn() || STATE.phase !== 'ACTION' || STATE.gameOver) return;
+  const actor = getActiveHumanKey();
+  const opp = getOpponentOf(actor);
+
+  if (STATE.pendingCardTarget) {
+    const t = STATE.pendingCardTarget;
+    if (t.type === 'dmg' && owner === opp) {
+      const targetUnit = findUnitByUid(opp, unitUid);
+      if (!targetUnit) return;
+      spendEnergy(STATE[actor], t.cost);
+      const used = STATE[actor].hand.find(c => c.uid === t.cardUid);
+      if (used) STATE[actor].trash.push(used);
+      STATE[actor].hand = STATE[actor].hand.filter(c => c.uid !== t.cardUid);
+      targetUnit.damage = (targetUnit.damage || 0) + t.amount;
+      addLog(`💥 Dùng ${t.name} gây ${t.amount} sát thương lên ${targetUnit.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
+      if (targetUnit.damage >= targetUnit.might) {
+        removeUnit(opp, unitUid, true);
+        addLog(`☠️ ${targetUnit.name} đã bị tiêu diệt!`, 'log-combat');
+      }
+      STATE.pendingCardTarget = null;
+      render();
+      updateCoachHint();
+      return;
+    }
+    if (t.type === 'gear' && owner === actor) {
+      const targetUnit = findUnitByUid(actor, unitUid);
+      if (!targetUnit) return;
+      spendEnergy(STATE[actor], t.cost);
+      STATE[actor].hand = STATE[actor].hand.filter(c => c.uid !== t.cardUid);
+      targetUnit.might += t.amount;
+      addLog(`🛠️ Gắn ${t.name} cho ${targetUnit.name} (+${t.amount} Sức Mạnh)!`, actor === 'player' ? 'log-player' : 'log-ai');
+      STATE.pendingCardTarget = null;
+      render();
+      updateCoachHint();
+      return;
+    }
+    return;
+  }
+
+  if (owner === actor) {
+    const unit = findUnitByUid(actor, unitUid);
+    if (!unit) return;
+    if (unit.exhausted) {
+      setCoach(`⏳ ${unit.name} đang Kiệt Sức. Đầu lượt sau sẽ Sẵn Sàng lại!`);
+      return;
+    }
+    STATE.selectedUnitUid = STATE.selectedUnitUid === unitUid ? null : unitUid;
+    if (STATE.selectedUnitUid) {
+      setCoach(`⚔️ Đã chọn ${unit.name}. Nhấn vào 1 trong 2 CHIẾN TRƯỜNG ở giữa để di chuyển!`);
+    }
+    render();
+  }
+}
+
+function onBattlefieldClick(bfIndex) {
+  if (!isHumanTurn() || STATE.phase !== 'ACTION' || STATE.gameOver) return;
+  if (!STATE.selectedUnitUid) return;
+  const actor = getActiveHumanKey();
+  const opp = getOpponentOf(actor);
+  const unit = findUnitByUid(actor, STATE.selectedUnitUid);
+  if (!unit || unit.exhausted) return;
+  const bf = STATE.battlefields[bfIndex];
+  const myLane = actor === 'player' ? bf.playerUnits : bf.aiUnits;
+  const oppLane = opp === 'player' ? bf.playerUnits : bf.aiUnits;
+  if (myLane.some(u => u.uid === unit.uid)) return;
+
+  saveSnapshot();
+  removeUnit(actor, unit.uid, false);
+  unit.exhausted = true;
+  myLane.push(unit);
+  STATE.selectedUnitUid = null;
+  addLog(`🏃 ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} di chuyển ${unit.name} vào ${bf.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
+  playSfx('move');
+
+  if (oppLane.length > 0) {
+    openShowdown(bfIndex, actor);
+  } else {
+    conquerBattlefield(bfIndex, actor);
+    if (STATE.tutorial.active && STATE.tutorial.step === 3) advanceTutorial(4);
+  }
+  render();
+  updateCoachHint();
+}
+
+function conquerBattlefield(bfIndex, who) {
+  const bf = STATE.battlefields[bfIndex];
+  const p = STATE[who];
+  const label = who === 'player' ? 'Bạn' : 'AI';
+  if (bf.owner !== who) {
+    bf.owner = who;
+    p.points += 1;
+    addLog(`🚩 Chinh Phục (Conquer): ${label} chiếm ${bf.name} → +1 Điểm! (${p.points}/8)`, 'log-score');
+    spawnVfxFloat(`🚩 +1 ĐIỂM CHINH PHỤC!`, who === 'player' ? 'cyan' : 'red');
+    playSfx('score');
+    if (!p.conqueredThisTurn[bf.id] && bf.onConquer === 'draw1') {
+      p.conqueredThisTurn[bf.id] = true;
+      drawCards(who, 1);
+    }
+    checkWin();
+  }
+}
+
+// --- SHOWDOWN ---
+// --- OFFICIAL RIFTBOUND SHOWDOWN & COMBAT TRADING ---
+function getUnitCombatMight(u, isAttacker) {
+  let m = u.might || 0;
+  const txt = (u.enText || '') + ' ' + (u.desc || '');
+  if (isAttacker) {
+    const am = txt.match(/\[Assault\s*(\d+)?\]/i);
+    if (am) m += am[1] ? parseInt(am[1], 10) : 1;
+  } else {
+    const sm = txt.match(/\[Shield\s*(\d+)?\]/i);
+    if (sm) m += sm[1] ? parseInt(sm[1], 10) : 1;
+  }
+  return m;
+}
+
+function isTankUnit(u) {
+  return /\[Tank\]|Đỡ Đòn/i.test((u.enText || '') + ' ' + (u.desc || ''));
+}
+
+function simulateDamageAssignment(units, totalDamage, priorityUid = null) {
+  // Official Riftbound rule: Tank units MUST be assigned lethal damage first!
+  const ordered = [...units].sort((a, b) => {
+    const ta = isTankUnit(a) ? 0 : 1;
+    const tb = isTankUnit(b) ? 0 : 1;
+    if (ta !== tb) return ta - tb;
+    if (priorityUid && a.uid === priorityUid) return -1;
+    if (priorityUid && b.uid === priorityUid) return 1;
+    return 0;
+  });
+
+  let pool = totalDamage;
+  const result = {};
+  for (const u of ordered) {
+    const hpLeft = Math.max(1, u.might - (u.damage || 0));
+    if (pool >= hpLeft) {
+      result[u.uid] = { assigned: hpLeft, dead: true };
+      pool -= hpLeft;
+    } else if (pool > 0) {
+      result[u.uid] = { assigned: pool, dead: false };
+      pool = 0;
+    } else {
+      result[u.uid] = { assigned: 0, dead: false };
+    }
+  }
+  return result;
+}
+
+function openShowdown(bfIndex, attacker) {
+  STATE.showdown = { bfIndex, attacker, playerBonus: 0, aiBonus: 0, priorityTargetUid: null };
+  addLog(`⚔️ GIAO TRANH (SHOWDOWN) tại ${STATE.battlefields[bfIndex].name}!`, 'log-combat');
+  playSfx('combat');
+  renderShowdownModal();
+  document.getElementById('showdownModal').classList.remove('hidden');
+}
+
+function renderShowdownModal() {
+  const sd = STATE.showdown;
+  if (!sd) return;
+  const bf = STATE.battlefields[sd.bfIndex];
+  document.getElementById('sdBattlefieldName').textContent = bf.name;
+
+  const pIsAtk = sd.attacker === 'player';
+  const pDefBonus = (bf.passive === 'defender_plus2' && bf.owner === 'player' && !pIsAtk) ? 2 : 0;
+  const aDefBonus = (bf.passive === 'defender_plus2' && bf.owner === 'ai' && pIsAtk) ? 2 : 0;
+
+  const pMight = bf.playerUnits.reduce((s, u) => s + getUnitCombatMight(u, pIsAtk), 0) + sd.playerBonus + pDefBonus;
+  const aMight = bf.aiUnits.reduce((s, u) => s + getUnitCombatMight(u, !pIsAtk), 0) + sd.aiBonus + aDefBonus;
+
+  const aiOutcome = simulateDamageAssignment(bf.aiUnits, pMight, sd.priorityTargetUid);
+  const plOutcome = simulateDamageAssignment(bf.playerUnits, aMight, null);
+
+  document.getElementById('sdPlayerMight').textContent = pMight + (sd.playerBonus ? ` (+${sd.playerBonus} Phản Ứng)` : '');
+  document.getElementById('sdAiMight').textContent = aMight + (sd.aiBonus ? ` (+${sd.aiBonus} Phản Ứng)` : '');
+
+  const plEl = document.getElementById('sdPlayerUnits');
+  plEl.innerHTML = bf.playerUnits.map(u => {
+    const oc = plOutcome[u.uid] || { assigned: 0, dead: false };
+    const badge = oc.dead ? '<div class="sd-trade-badge dead">☠️ Bị hạ</div>'
+      : oc.assigned > 0 ? `<div class="sd-trade-badge hurt">💔 -${oc.assigned}</div>`
+      : '<div class="sd-trade-badge safe">💚 Sống</div>';
+    return `<div class="card mini">${badge}<img class="card-art" src="${u.imageUrl}" /><div class="card-overlay-bottom"><div class="card-name">${u.name}</div><div class="rb-badge-might">${RB_ICONS.might}${getUnitCombatMight(u, pIsAtk)}</div></div></div>`;
+  }).join('');
+
+  const aiEl = document.getElementById('sdAiUnits');
+  aiEl.innerHTML = '';
+  bf.aiUnits.forEach(u => {
+    const oc = aiOutcome[u.uid] || { assigned: 0, dead: false };
+    const badge = oc.dead ? '<div class="sd-trade-badge dead">☠️ Bị hạ</div>'
+      : oc.assigned > 0 ? `<div class="sd-trade-badge hurt">💔 -${oc.assigned}</div>`
+      : '<div class="sd-trade-badge safe">💚 Sống</div>';
+    const card = document.createElement('div');
+    card.className = `card mini ${sd.priorityTargetUid === u.uid ? 'selected' : ''}`;
+    card.title = 'Nhấn để ưu tiên phân bổ sát thương tiêu diệt đơn vị này trước';
+    card.innerHTML = `${badge}<img class="card-art" src="${u.imageUrl}" /><div class="card-overlay-bottom"><div class="card-name">${isTankUnit(u) ? '🛡️ ' : ''}${u.name}</div><div class="rb-badge-might">${RB_ICONS.might}${getUnitCombatMight(u, !pIsAtk)}</div></div>`;
+    card.addEventListener('click', () => {
+      sd.priorityTargetUid = u.uid;
+      renderShowdownModal();
+    });
+    aiEl.appendChild(card);
+  });
+
+  const reactions = STATE.player.hand.filter(c => c.reaction);
+  const container = document.getElementById('sdReactions');
+  if (reactions.length === 0) {
+    container.innerHTML = '<span style="font-size:0.78rem;color:#8da2c0;">Không có Phép Phản Ứng trên tay.</span>';
+  } else {
+    container.innerHTML = '';
+    reactions.forEach(c => {
+      const canPay = getReadyRuneCount(STATE.player) >= c.cost;
+      const btn = document.createElement('button');
+      btn.className = 'btn btn-gold btn-sm';
+      btn.disabled = !canPay;
+      btn.innerHTML = `${c.name} <span class="rb-badge-energy">${RB_ICONS.energy}${c.cost}</span>`;
+      btn.addEventListener('click', () => {
+        if (!spendEnergy(STATE.player, c.cost)) return;
+        STATE.player.trash.push(c);
+        STATE.player.hand = STATE.player.hand.filter(x => x.uid !== c.uid);
+        const bonus = c.effect === 'combat_buff_3' ? 3 : 2;
+        sd.playerBonus += bonus;
+        addLog(`⚡ Bạn dùng Phản Ứng ${c.name} → +${bonus} Sức Mạnh!`, 'log-player');
+        renderShowdownModal();
+        render();
+      });
+      container.appendChild(btn);
+    });
+  }
+}
+
+function resolveShowdown() {
+  const sd = STATE.showdown;
+  if (!sd) return;
+  const bf = STATE.battlefields[sd.bfIndex];
+
+  const pIsAtk = sd.attacker === 'player';
+  const pDefBonus = (bf.passive === 'defender_plus2' && bf.owner === 'player' && !pIsAtk) ? 2 : 0;
+  const aDefBonus = (bf.passive === 'defender_plus2' && bf.owner === 'ai' && pIsAtk) ? 2 : 0;
+
+  const pDmg = bf.playerUnits.reduce((s, u) => s + getUnitCombatMight(u, pIsAtk), 0) + sd.playerBonus + pDefBonus;
+  const aDmg = bf.aiUnits.reduce((s, u) => s + getUnitCombatMight(u, !pIsAtk), 0) + sd.aiBonus + aDefBonus;
+
+  const aiOutcome = simulateDamageAssignment(bf.aiUnits, pDmg, sd.priorityTargetUid);
+  const plOutcome = simulateDamageAssignment(bf.playerUnits, aDmg, null);
+
+  const survAI = [];
+  for (const u of bf.aiUnits) {
+    const oc = aiOutcome[u.uid] || { assigned: 0, dead: false };
+    u.damage = (u.damage || 0) + oc.assigned;
+    if (oc.dead) { STATE.ai.trash.push(u); addLog(`☠️ ${u.name} của AI bị hạ trong pha Trade!`, 'log-combat'); }
+    else survAI.push(u);
+  }
+  const survPl = [];
+  for (const u of bf.playerUnits) {
+    const oc = plOutcome[u.uid] || { assigned: 0, dead: false };
+    u.damage = (u.damage || 0) + oc.assigned;
+    if (oc.dead) { STATE.player.trash.push(u); addLog(`☠️ ${u.name} của Bạn bị hạ trong pha Trade!`, 'log-combat'); }
+    else survPl.push(u);
+  }
+
+  bf.aiUnits = survAI;
+  bf.playerUnits = survPl;
+
+  if (bf.playerUnits.length > 0 && bf.aiUnits.length === 0) conquerBattlefield(sd.bfIndex, 'player');
+  else if (bf.aiUnits.length > 0 && bf.playerUnits.length === 0) conquerBattlefield(sd.bfIndex, 'ai');
+  else if (bf.playerUnits.length > 0 && bf.aiUnits.length > 0) {
+    if (sd.attacker === 'player') { STATE.player.base.push(...bf.playerUnits); bf.playerUnits = []; addLog('↩️ Bất phân thắng bại — đơn vị tấn công rút về Căn Cứ (giữ sát thương tới cuối lượt).', 'log-combat'); }
+    else { STATE.ai.base.push(...bf.aiUnits); bf.aiUnits = []; addLog('↩️ Bất phân thắng bại — đơn vị AI rút về Căn Cứ.', 'log-combat'); }
+  } else {
+    addLog('💥 Hai bên Trade đổi mạng 1-1! Không ai kiểm soát Chiến Trường.', 'log-combat');
+  }
+
+  STATE.showdown = null;
+  document.getElementById('showdownModal').classList.add('hidden');
+  render();
+  if (STATE.tutorial.active && STATE.tutorial.step === 6) advanceTutorial(7);
+  else updateCoachHint();
+}
+
+// --- AI TURN ---
+async function runAITurn() {
+  const ai = STATE.ai;
+  await sleep(400);
+
+  // In tutorial turn 1, keep AI gentle so player learns Hold & Showdown smoothly
+  if (STATE.tutorial.active && STATE.turn === 1) {
+    const unitIdx = ai.hand.findIndex(c => c.type === 'unit' && c.cost <= getReadyRuneCount(ai));
+    if (unitIdx !== -1) {
+      const c = ai.hand.splice(unitIdx, 1)[0];
+      spendEnergy(ai, c.cost);
+      ai.base.push({ ...c, exhausted: true, damage: 0 });
+      addLog(`🤖 AI triệu hồi ${c.name} vào Căn Cứ.`, 'log-ai');
+      render();
+      await sleep(400);
+    }
+    endTurn('ai');
+    return;
+  }
+
+  if (ai.champion && ai.champion.inZone && getReadyRuneCount(ai) >= ai.champion.cost) {
+    spendEnergy(ai, ai.champion.cost);
+    ai.champion.inZone = false;
+    ai.base.push({ ...ai.champion, exhausted: !ai.champion.haste, damage: 0 });
+    addLog(`👑 AI triệu hồi Tướng Chủ Lực ${ai.champion.name}!`, 'log-ai');
+    render();
+    await sleep(400);
+  }
+
+  let played = true;
+  while (played && !STATE.gameOver) {
+    played = false;
+    const ready = getReadyRuneCount(ai);
+    const idx = ai.hand.findIndex(c => c.cost <= ready && (c.type === 'unit' || c.effect === 'draw_2'));
+    if (idx !== -1) {
+      const c = ai.hand.splice(idx, 1)[0];
+      spendEnergy(ai, c.cost);
+      if (c.type === 'unit') {
+        ai.base.push({ ...c, exhausted: !c.haste, damage: 0 });
+        addLog(`🤖 AI triệu hồi ${c.name} (${c.might} Sức Mạnh).`, 'log-ai');
+      } else {
+        ai.trash.push(c);
+        drawCards('ai', 2);
+      }
+      played = true;
+      render();
+      await sleep(350);
+    }
+  }
+
+  for (const unit of ai.base.filter(u => !u.exhausted)) {
+    if (STATE.gameOver) return;
+    let targetIdx = STATE.battlefields.findIndex(bf => bf.owner !== 'ai' && bf.playerUnits.length === 0);
+    if (targetIdx === -1) {
+      targetIdx = STATE.battlefields.findIndex(bf => bf.owner !== 'ai' && unit.might >= bf.playerUnits.reduce((s, u) => s + u.might, 0));
+    }
+    if (targetIdx !== -1) {
+      const bf = STATE.battlefields[targetIdx];
+      removeUnit('ai', unit.uid, false);
+      unit.exhausted = true;
+      bf.aiUnits.push(unit);
+      addLog(`🏃 AI di chuyển ${unit.name} vào ${bf.name}!`, 'log-ai');
+      render();
+      await sleep(400);
+      if (bf.playerUnits.length > 0) {
+        openShowdown(targetIdx, 'ai');
+        while (STATE.showdown !== null) await sleep(200);
+        if (STATE.gameOver) return;
+      } else {
+        conquerBattlefield(targetIdx, 'ai');
+        render();
+        if (STATE.gameOver) return;
+      }
+    }
+  }
+  await sleep(300);
+  endTurn('ai');
+}
+
+// --- UTILITIES ---
+function findUnitByUid(who, uid) {
+  const inBase = STATE[who].base.find(u => u.uid === uid);
+  if (inBase) return inBase;
+  for (const bf of STATE.battlefields) {
+    const found = (who === 'player' ? bf.playerUnits : bf.aiUnits).find(u => u.uid === uid);
+    if (found) return found;
+  }
+  return null;
+}
+
+function removeUnit(who, uid, toTrash) {
+  const u = findUnitByUid(who, uid);
+  if (toTrash && u) STATE[who].trash.push(u);
+  STATE[who].base = STATE[who].base.filter(x => x.uid !== uid);
+  STATE.battlefields.forEach(bf => {
+    if (who === 'player') bf.playerUnits = bf.playerUnits.filter(x => x.uid !== uid);
+    else bf.aiUnits = bf.aiUnits.filter(x => x.uid !== uid);
+  });
+}
+
+function updateCoachHint() {
+  if (STATE.gameOver || STATE.activePlayer !== 'player' || STATE.tutorial.active) return;
+  const p = STATE.player;
+  const ready = getReadyRuneCount(p);
+  if (p.base.some(u => !u.exhausted)) setCoach('💡 Nhấn vào đơn vị Sẵn Sàng ở Căn Cứ → nhấn Chiến Trường để Chinh Phục (+1 điểm)!');
+  else if (p.hand.some(c => c.cost <= ready && !c.reaction)) setCoach(`💡 Bạn có ${ready} Cổ Ngữ sẵn sàng — nhấn vào lá bài viền xanh trên tay để đánh!`);
+  else if (p.champion.inZone && ready >= p.champion.cost) setCoach(`👑 Đủ Năng Lượng triệu hồi Tướng Chủ Lực ${p.champion.name} ở góc trái!`);
+  else setCoach('✅ Hết nước đi chính — nhấn "KẾT THÚC LƯỢT" ở góc phải dưới.');
+}
+
+// --- RENDER ---
+function render() {
+  if (!STATE.player || !STATE.ai) return;
+
+  // Vertical 0 -> 8 Score Track
+  const stNodes = document.getElementById('scoreTrackNodes');
+  let stHtml = '';
+  for (let i = 8; i >= 0; i--) {
+    const hasP = STATE.player.points === i;
+    const hasA = STATE.ai.points === i;
+    const cls = (hasP && hasA) ? 'has-both' : hasP ? 'has-player' : hasA ? 'has-ai' : '';
+    stHtml += `<div class="st-node ${i === 8 ? 'win-node' : ''} ${cls}">${i === 8 ? '🏆' : i}</div>`;
+  }
+  stNodes.innerHTML = stHtml;
+
+  document.getElementById('turnBadge').textContent = `Lượt ${STATE.turn} · ${STATE.activePlayer === 'player' ? 'Bạn' : 'AI'}`;
+  document.getElementById('aiDeckName').textContent = STATE.ai.deckDef.name;
+  document.getElementById('aiHandCount').textContent = STATE.ai.hand.length;
+  document.getElementById('aiDeckCount').textContent = STATE.ai.mainDeck.length;
+  document.getElementById('aiTrashCount').textContent = STATE.ai.trash.length;
+  document.getElementById('aiRuneReady').textContent = getReadyRuneCount(STATE.ai);
+  document.getElementById('aiRuneTotal').textContent = STATE.ai.runes.length;
+
+  document.getElementById('playerDeckCount').textContent = STATE.player.mainDeck.length;
+  document.getElementById('playerRuneDeckCount').textContent = STATE.player.runeDeck.length;
+  document.getElementById('playerTrashCount').textContent = STATE.player.trash.length;
+  document.getElementById('playerRuneReady').textContent = getReadyRuneCount(STATE.player);
+  document.getElementById('playerRuneTotal').textContent = STATE.player.runes.length;
+
+  document.getElementById('btnEndTurn').disabled = !(isHumanTurn() && STATE.phase === 'ACTION' && !STATE.gameOver);
+
+  renderLegendSlot('aiLegendSlot', STATE.ai.deckDef.legend);
+  renderLegendSlot('playerLegendSlot', STATE.player.deckDef.legend);
+  renderChampSlot('aiChampSlot', STATE.ai.champion, STATE.mode === 'pvp' && STATE.activePlayer === 'ai');
+  renderChampSlot('playerChampSlot', STATE.player.champion, STATE.activePlayer === 'player');
+
+  renderUnitRow('aiBaseUnits', STATE.ai.base, 'ai');
+  renderUnitRow('playerBaseUnits', STATE.player.base, 'player');
+
+  // Runes (AI & Player)
+  document.getElementById('aiRunes').innerHTML = STATE.ai.runes.map(r =>
+    `<div class="rune-chip ${r.exhausted ? 'exhausted' : ''}"><img src="${DOMAINS[r.domain].imageUrl}" /></div>`
+  ).join('');
+  document.getElementById('playerRunes').innerHTML = STATE.player.runes.map(r =>
+    `<div class="rune-chip ${r.exhausted ? 'exhausted' : ''}" title="${DOMAINS[r.domain].name}"><img src="${DOMAINS[r.domain].imageUrl}" /></div>`
+  ).join('');
+
+  // Battlefields
+  const bfRow = document.getElementById('battlefieldsRow');
+  bfRow.innerHTML = '';
+  STATE.battlefields.forEach((bf, idx) => {
+    const div = document.createElement('div');
+    const ownerCls = bf.owner === 'player' ? 'owner-player' : bf.owner === 'ai' ? 'owner-ai' : '';
+    const targetCls = STATE.selectedUnitUid ? 'move-target' : '';
+    div.className = `battlefield-card ${ownerCls} ${targetCls}`;
+    div.style.backgroundImage = `url('${bf.imageUrl}')`;
+    const ownerText = bf.owner === 'player' ? 'Bạn kiểm soát' : bf.owner === 'ai' ? 'AI kiểm soát' : 'Chưa ai chiếm';
+    const ownerBadgeCls = bf.owner === 'player' ? 'player' : bf.owner === 'ai' ? 'ai' : '';
+
+    div.innerHTML = `
+      <div class="bf-header">
+        <span class="bf-name">${bf.name} <small style="opacity:0.7;">(${bf.enName})</small></span>
+        <span class="bf-owner-badge ${ownerBadgeCls}">${ownerText}</span>
+      </div>
+      <div class="bf-effect">${bf.effectText}</div>
+      <div class="bf-lanes">
+        <div class="bf-lane" id="bf_ai_${idx}"><span class="bf-lane-label">AI</span></div>
+        <div class="bf-lane" id="bf_pl_${idx}"><span class="bf-lane-label">BẠN</span></div>
+      </div>
+      ${STATE.selectedUnitUid && !bf.playerUnits.some(u => u.uid === STATE.selectedUnitUid) ? '<div class="bf-move-cta"><span>⚔️ NHẤN ĐỂ DI CHUYỂN VÀO ĐÂY</span></div>' : ''}
+    `;
+    div.addEventListener('click', (e) => {
+      if (e.target.closest('.card')) return;
+      onBattlefieldClick(idx);
+    });
+    bfRow.appendChild(div);
+    renderUnitRow(`bf_ai_${idx}`, bf.aiUnits, 'ai', true);
+    renderUnitRow(`bf_pl_${idx}`, bf.playerUnits, 'player', true);
+  });
+
+  // Hand (renders active human player's hand in PvP mode!)
+  const handEl = document.getElementById('playerHand');
+  handEl.innerHTML = '';
+  const handOwnerKey = getActiveHumanKey();
+  const handOwner = STATE[handOwnerKey];
+  const readyRunes = getReadyRuneCount(handOwner);
+  const totalHand = handOwner.hand.length;
+  handOwner.hand.forEach((c, i) => {
+    const canPlay = isHumanTurn() && STATE.phase === 'ACTION' && c.cost <= readyRunes;
+    const el = document.createElement('div');
+    el.className = `card card-enter ${canPlay ? 'playable' : ''}`;
+    el.dataset.cardId = c.id;
+    const mid = (totalHand - 1) / 2;
+    const angle = (i - mid) * 2.2;
+    const lift = Math.abs(i - mid) * 2.5;
+    el.style.transform = `rotate(${angle}deg) translateY(${lift}px)`;
+    el.innerHTML = `
+      <img class="card-art" src="${c.imageUrl}" alt="${c.name}" />
+      ${c.haste ? '<div class="card-overlay-top"><span class="rb-badge-kw">Tăng Tốc</span></div>' : ''}
+      <div class="card-overlay-bottom">
+        <div class="card-name">${c.name}</div>
+      </div>
+    `;
+    attachTooltip(el, c);
+    el.addEventListener('click', () => onHandCardClick(c.uid));
+    handEl.appendChild(el);
+  });
+
+  if (STATE.tutorial.active) updateTutorialUI();
+  if (STATE.mode === 'online' && isHumanTurn()) broadcastOnlineState();
+}
+
+function attachTooltip(el, card) {
+  el.addEventListener('mouseenter', () => {
+    const tt = document.getElementById('cardTooltip');
+    if (!tt || !card) return;
+    const energyHtml = card.cost != null ? `<span class="rb-badge-energy">${RB_ICONS.energy} ${card.cost} Năng Lượng</span>` : '';
+    const mightHtml = card.might ? `<span class="rb-badge-might">${RB_ICONS.might} ${card.might} Sức Mạnh</span>` : '';
+    tt.innerHTML = `
+      <img src="${card.imageUrl}" alt="${card.name}" />
+      <div class="tt-info">
+        <div class="tt-title-vi">${card.name}</div>
+        <div class="tt-title-en">${card.enName || ''}</div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;">${energyHtml}${mightHtml}</div>
+        <div class="tt-desc-vi">${card.desc || card.effectText || ''}</div>
+        ${card.enText ? `<div class="tt-desc-en">Nguyên bản: ${formatRiftText(card.enText)}</div>` : ''}
+      </div>
+    `;
+    tt.classList.remove('hidden');
+  });
+  el.addEventListener('mouseleave', () => {
+    const tt = document.getElementById('cardTooltip');
+    if (tt) tt.classList.add('hidden');
+  });
+}
+
+function renderLegendSlot(elId, legend) {
+  const slot = document.getElementById(elId);
+  slot.innerHTML = `<div class="card mini"><img class="card-art" src="${legend.imageUrl}" /><div class="card-overlay-bottom"><div class="card-name">${legend.name}</div></div></div>`;
+  attachTooltip(slot.querySelector('.card'), legend);
+}
+
+function renderChampSlot(elId, champ, isPlayer) {
+  const slot = document.getElementById(elId);
+  if (!champ || !champ.inZone) {
+    slot.innerHTML = '<span style="font-size:0.65rem;color:#8da2c0;">Đã ra sân</span>';
+    return;
+  }
+  const canPlay = isPlayer && STATE.activePlayer === 'player' && STATE.phase === 'ACTION' && getReadyRuneCount(STATE.player) >= champ.cost;
+  slot.innerHTML = `
+    <div class="card mini ${canPlay ? 'playable' : ''}">
+      <img class="card-art" src="${champ.imageUrl}" />
+      <div class="card-overlay-bottom">
+        <div class="card-name">${champ.name}</div>
+      </div>
+    </div>
+  `;
+  const cardEl = slot.querySelector('.card');
+  attachTooltip(cardEl, champ);
+  if (isPlayer) cardEl.addEventListener('click', onPlayChampionClick);
+}
+
+function renderUnitRow(elId, units, owner, keepLabel = false) {
+  const row = document.getElementById(elId);
+  if (!keepLabel) row.innerHTML = '';
+  units.forEach(u => {
+    const el = document.createElement('div');
+    const isSelected = STATE.selectedUnitUid === u.uid;
+    const isTargetable = STATE.pendingCardTarget && (
+      (STATE.pendingCardTarget.type === 'dmg' && owner === 'ai') ||
+      (STATE.pendingCardTarget.type === 'gear' && owner === 'player')
+    );
+    el.className = `card mini ${u.exhausted ? 'exhausted' : ''} ${isSelected || isTargetable ? 'selected' : ''}`;
+    el.innerHTML = `
+      ${u.damage > 0 ? `<div class="unit-dmg-badge">-${u.damage}</div>` : ''}
+      <img class="card-art" src="${u.imageUrl}" />
+      <div class="card-overlay-bottom">
+        <div class="card-name">${u.name}</div>
+        <div class="card-stats">
+          <span class="rb-badge-might">${RB_ICONS.might}${u.might}</span>
+          <span class="stat-status ${u.exhausted ? 'tired' : 'ready'}">${u.exhausted ? 'Xoay 90°' : 'Sẵn sàng'}</span>
+        </div>
+      </div>
+    `;
+    attachTooltip(el, u);
+    el.addEventListener('click', () => onUnitClick(owner, u.uid));
+    row.appendChild(el);
+  });
+}
+
+// --- DECK BUILDER (ALL 1,408 REAL CARDS FROM data/cards.json) ---
+const DB_STATE = {
+  loaded: false,
+  allCards: [],
+  customCards: [] // array of { card, qty }
+};
+
+async function switchLobbyTab(tab) {
+  document.getElementById('navPlay').classList.toggle('active', tab === 'play');
+  document.getElementById('navDeckBuilder').classList.toggle('active', tab === 'deckbuilder');
+  document.getElementById('lobbyPlayView').classList.toggle('hidden', tab !== 'play');
+  document.getElementById('lobbyDeckBuilderView').classList.toggle('hidden', tab !== 'deckbuilder');
+
+  if (tab === 'deckbuilder' && !DB_STATE.loaded) {
+    document.getElementById('dbResultCount').textContent = 'Đang tải 1.408 lá bài...';
+    try {
+      const res = await fetch('data/cards.json');
+      const json = await res.json();
+      DB_STATE.allCards = (json.cards || []).filter(c => c.image && c.image.url && c.type !== 'Token');
+      DB_STATE.loaded = true;
+      renderDeckBuilderCatalog();
+    } catch (e) {
+      document.getElementById('dbResultCount').textContent = 'Không tải được data/cards.json (hãy mở qua http://localhost/riftbound/)';
+    }
+  }
+}
+
+function renderDeckBuilderCatalog() {
+  const q = (document.getElementById('dbSearch').value || '').toLowerCase().trim();
+  const dom = document.getElementById('dbDomainFilter').value;
+  const type = document.getElementById('dbTypeFilter').value;
+
+  const filtered = DB_STATE.allCards.filter(c => {
+    if (q && !(c.name || '').toLowerCase().includes(q)) return false;
+    if (dom !== 'ALL' && !(c.domains || []).includes(dom)) return false;
+    if (type !== 'ALL' && c.type !== type) return false;
+    return true;
+  });
+
+  document.getElementById('dbResultCount').textContent = `Hiển thị ${Math.min(filtered.length, 80)} / ${filtered.length} lá`;
+  const catalog = document.getElementById('dbCatalog');
+  catalog.innerHTML = '';
+
+  filtered.slice(0, 80).forEach(c => {
+    const item = document.createElement('div');
+    item.className = 'db-card-item';
+    item.innerHTML = `
+      <img loading="lazy" src="${c.image.url}" alt="${c.name}" />
+      <div class="db-card-meta">${c.name}</div>
+    `;
+    const mapped = {
+      id: c.id,
+      name: c.name,
+      enName: `${c.type || ''} • ${(c.domains || []).join('/')}`,
+      type: (c.type || 'Unit').toLowerCase(),
+      cost: c.attributes?.energy ?? 2,
+      might: c.attributes?.might ?? 2,
+      imageUrl: c.image.url,
+      desc: c.text?.plain ? formatRiftText(c.text.plain) : 'Lá bài chính thức Riftbound TCG.',
+      enText: ''
+    };
+    attachTooltip(item, mapped);
+    item.addEventListener('click', () => addCardToCustomDeck(mapped));
+    catalog.appendChild(item);
+  });
+}
+
+function addCardToCustomDeck(card) {
+  if (!['unit', 'spell', 'gear'].includes(card.type)) return;
+  const existing = DB_STATE.customCards.find(x => x.card.id === card.id);
+  if (existing) {
+    if (existing.qty < 3) existing.qty++;
+  } else {
+    DB_STATE.customCards.push({ card, qty: 1 });
+  }
+  playSfx('play');
+  renderCustomDeckList();
+}
+
+function renderCustomDeckList() {
+  const list = document.getElementById('dbDeckList');
+  const total = DB_STATE.customCards.reduce((s, x) => s + x.qty, 0);
+  document.getElementById('dbDeckSize').textContent = total;
+  if (DB_STATE.customCards.length === 0) {
+    list.innerHTML = '<div style="font-size:0.78rem;color:#8da2c0;padding:8px;">Nhấn vào các lá Unit / Spell / Gear bên trái để thêm vào bộ bài của bạn!</div>';
+    return;
+  }
+  list.innerHTML = '';
+  DB_STATE.customCards.forEach((entry, idx) => {
+    const row = document.createElement('div');
+    row.className = 'db-deck-row';
+    row.innerHTML = `<span>${entry.card.name}</span><strong>x${entry.qty} ✕</strong>`;
+    row.addEventListener('click', () => {
+      entry.qty--;
+      if (entry.qty <= 0) DB_STATE.customCards.splice(idx, 1);
+      renderCustomDeckList();
+    });
+    list.appendChild(row);
+  });
+}
+
+function saveCustomDeckAndPlay() {
+  const total = DB_STATE.customCards.reduce((s, x) => s + x.qty, 0);
+  if (total < 6) {
+    alert('Hãy chọn ít nhất 6 lá bài (Unit/Spell/Gear) để bắt đầu chơi thử bộ bài tự tạo nhé!');
+    return;
+  }
+  const customName = (document.getElementById('dbDeckName').value || 'Bộ Bài Tự Tạo').trim();
+  const baseDeck = STARTER_DECKS[0];
+  const customCards = DB_STATE.customCards.map(x => ({
+    ...x.card,
+    copies: x.qty,
+    effect: x.card.type === 'spell' ? 'dmg_2' : (x.card.type === 'gear' ? 'gear_plus_2' : undefined)
+  }));
+
+  const customDeckObj = {
+    id: 'custom_deck',
+    name: `⭐ ${customName}`,
+    emoji: '⭐',
+    domains: ['fury', 'mind'],
+    description: 'Bộ bài do bạn tự xây dựng từ 1.408 lá bài thật.',
+    legend: baseDeck.legend,
+    champion: baseDeck.champion,
+    cards: customCards
+  };
+
+  const existingIdx = STARTER_DECKS.findIndex(d => d.id === 'custom_deck');
+  if (existingIdx !== -1) STARTER_DECKS[existingIdx] = customDeckObj;
+  else STARTER_DECKS.push(customDeckObj);
+
+  STATE.lobbyP1Deck = 'custom_deck';
+  renderLobbyPills();
+  startGame('custom_deck', STATE.lobbyP2Deck, 'ai');
+}
+
+initUI();
