@@ -4,8 +4,9 @@ let uidCounter = 1;
 const nextUid = () => `u_${uidCounter++}`;
 
 const STATE = {
-  mode: 'ai', // 'ai' | 'pvp' | 'tutorial'
+  mode: 'ai', // 'ai' | 'pvp' | 'tutorial' | 'online'
   winPoints: 8,
+  secondPlayer: 'ai',
   lobbyP1Deck: 'jinx',
   lobbyP2Deck: 'leesin',
   lobbyBf1: 'ogn-275-298',
@@ -267,7 +268,8 @@ function createPlayerState(deckDef) {
     base: [],
     trash: [],
     champion: { ...deckDef.champion, uid: nextUid(), inZone: true },
-    conqueredThisTurn: {}
+    conqueredThisTurn: {},
+    scoredBattlefieldsThisTurn: {}
   };
 }
 
@@ -303,25 +305,34 @@ function getReadyRuneCount(p) {
   return p.runes.filter(r => !r.exhausted).length;
 }
 
-function spendEnergy(p, cost) {
-  if (getReadyRuneCount(p) < cost) return false;
-  let remaining = cost;
-  for (const r of p.runes) {
-    if (!r.exhausted && remaining > 0) {
-      r.exhausted = true;
-      remaining--;
-    }
-  }
-  return true;
+function spendEnergy(p, cost, powerCost = {}) {
+  const res = RiftEngine.payCost(p, cost, powerCost);
+  return res.ok;
 }
 
 function drawCards(who, count) {
-  const p = STATE[who];
   for (let i = 0; i < count; i++) {
-    if (p.mainDeck.length > 0 && p.hand.length < 10) {
-      p.hand.push(p.mainDeck.pop());
+    const res = RiftEngine.drawCardWithBurnOut(STATE, who);
+    if (res.burnOut) {
+      const oppLabel = who === 'player' ? (STATE.mode === 'pvp' ? 'Người Chơi 2' : 'AI') : 'Bạn';
+      addLog(`🔥 Burn Out (Hết bài)! ${oppLabel} nhận +1 điểm, Mộ được xào lại thành Bộ Bài.`, 'log-score');
+      checkWin();
     }
   }
+}
+
+// Khóa toàn bộ thao tác không thuộc bước đang dạy trong Tutorial
+function isTutorialActionAllowed(action, payload) {
+  if (!STATE.tutorial.active) return true;
+  const s = STATE.tutorial.step;
+  if (s === 1) return action === 'tutNext';
+  if (s === 2) return action === 'handCard' && payload === 'ogn-010-298';
+  if (s === 3) return (action === 'selectUnit') || (action === 'clickBf' && payload === 0);
+  if (s === 4) return action === 'endTurn';
+  if (s === 5) return action === 'playChamp';
+  if (s === 6) return (action === 'selectUnit') || (action === 'clickBf' && payload === 1) || action === 'sdReaction' || action === 'sdResolve';
+  if (s === 7) return action === 'tutNext';
+  return true;
 }
 
 function addLog(text, type = '') {
@@ -531,8 +542,25 @@ function initUI() {
     document.getElementById('lobbyScreen').classList.remove('hidden');
   });
   document.getElementById('btnEndTurn').addEventListener('click', () => {
+    if (!isTutorialActionAllowed('endTurn')) {
+      setCoach('🎓 Hãy làm theo đúng bước Tutorial đang hướng dẫn trước nhé!');
+      return;
+    }
     if (isHumanTurn() && STATE.phase === 'ACTION' && !STATE.gameOver) {
       endTurn(STATE.activePlayer);
+    }
+  });
+  document.getElementById('playerBaseMat').addEventListener('click', (e) => {
+    if (e.target.closest('.card')) return;
+    if (!isHumanTurn() || STATE.phase !== 'ACTION' || STATE.gameOver || !STATE.selectedUnitUid) return;
+    if (!isTutorialActionAllowed('clickBase')) return;
+    const actor = getActiveHumanKey();
+    const res = RiftEngine.moveUnitToBase(STATE, actor, STATE.selectedUnitUid);
+    if (res.moved) {
+      STATE.selectedUnitUid = null;
+      addLog(`↩️ ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} đưa ${res.unit.name} quay về Căn Cứ (xoay ngang 90°).`, actor === 'player' ? 'log-player' : 'log-ai');
+      playSfx('move');
+      render();
     }
   });
   document.getElementById('btnResolveShowdown').addEventListener('click', resolveShowdown);
@@ -681,6 +709,7 @@ async function startTurn(who) {
   STATE.pendingCardTarget = null;
   const p = STATE[who];
   p.conqueredThisTurn = {};
+  p.scoredBattlefieldsThisTurn = {};
 
   const label = who === 'player' ? 'BẠN' : 'AI';
   addLog(`━━━ Lượt ${STATE.turn} — Lượt của ${label} ━━━`, who === 'player' ? 'log-player' : 'log-ai');
@@ -729,10 +758,11 @@ async function startTurn(who) {
   render();
   await sleep(180);
 
-  // C - CHANNEL
+  // C - CHANNEL (Core Rules: người đi sau lượt 1 lật 3 rune, các lượt khác 2 rune)
   setPhase('CHANNEL');
-  for (let i = 0; i < 2; i++) {
-    if (p.runeDeck.length > 0) p.runes.push(p.runeDeck.pop());
+  const chRes = RiftEngine.channelRunes(STATE, who);
+  if (chRes.channeled > 0) {
+    addLog(`💎 Khai Thông (Channel): ${label} lật ${chRes.channeled} Cổ Ngữ${chRes.isSecondFirstTurn ? ' (ưu tiên đi sau lượt 1)' : ''}.`);
   }
   render();
   await sleep(180);
@@ -836,8 +866,18 @@ function onHandCardClick(cardUid) {
   if (idx === -1) return;
   const card = p.hand[idx];
 
-  if (getReadyRuneCount(p) < card.cost) {
-    setCoach(`⚠️ Không đủ Năng Lượng! "${card.name}" cần ${card.cost} Năng Lượng (bạn đang có ${getReadyRuneCount(p)}).`);
+  if (!isTutorialActionAllowed('handCard', card.id)) {
+    setCoach('🎓 Trong Tutorial, hãy bấm đúng lá bài đang phát sáng vàng theo hướng dẫn nhé!');
+    return;
+  }
+
+  const payCheck = RiftEngine.canPayCost(p, card.cost, card.powerCost || {});
+  if (!payCheck.ok) {
+    if (payCheck.missing === 'POWER') {
+      setCoach(`⚠️ Thiếu Power hệ ${payCheck.domain}! Cần ${payCheck.need} Cổ Ngữ hệ ${payCheck.domain} trên sân (đang có ${payCheck.have}).`);
+    } else {
+      setCoach(`⚠️ Thiếu Năng Lượng (Energy)! "${card.name}" cần ${card.cost} Cổ Ngữ sẵn sàng (đang có ${payCheck.have}).`);
+    }
     return;
   }
 
@@ -889,6 +929,10 @@ function onHandCardClick(cardUid) {
 
 function onPlayChampionClick() {
   if (!isHumanTurn() || STATE.phase !== 'ACTION' || STATE.gameOver) return;
+  if (!isTutorialActionAllowed('playChamp')) {
+    setCoach('🎓 Trong Tutorial, hãy làm đúng bước đang hướng dẫn trước nhé!');
+    return;
+  }
   const actor = getActiveHumanKey();
   const p = STATE[actor];
   if (!p.champion || !p.champion.inZone) return;
@@ -951,6 +995,10 @@ function onUnitClick(owner, unitUid) {
   }
 
   if (owner === actor) {
+    if (!isTutorialActionAllowed('selectUnit')) {
+      setCoach('🎓 Hãy làm theo đúng bước Tutorial đang hướng dẫn trước nhé!');
+      return;
+    }
     const unit = findUnitByUid(actor, unitUid);
     if (!unit) return;
     if (unit.exhausted) {
@@ -968,12 +1016,21 @@ function onUnitClick(owner, unitUid) {
 function onBattlefieldClick(bfIndex) {
   if (!isHumanTurn() || STATE.phase !== 'ACTION' || STATE.gameOver) return;
   if (!STATE.selectedUnitUid) return;
+  if (!isTutorialActionAllowed('clickBf', bfIndex)) {
+    setCoach('🎓 Trong Tutorial, hãy bấm đúng Chiến Trường đang được hướng dẫn nhé!');
+    return;
+  }
   const actor = getActiveHumanKey();
   const bf = STATE.battlefields[bfIndex];
 
   saveSnapshot();
   const res = RiftEngine.moveUnitToBattlefield(STATE, actor, STATE.selectedUnitUid, bfIndex);
-  if (!res.moved) return;
+  if (!res.moved) {
+    if (res.reason === 'NEED_GANKING') {
+      setCoach('⚠️ Luật Core Rules: Quân ở Chiến Trường chỉ được đi thẳng sang Chiến Trường khác nếu có [Ganking]! Bạn có thể bấm vào Căn Cứ để đưa quân về Căn Cứ trước.');
+    }
+    return;
+  }
 
   STATE.selectedUnitUid = null;
   addLog(`🏃 ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} di chuyển ${res.unit.name} vào ${bf.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
@@ -992,11 +1049,10 @@ function onBattlefieldClick(bfIndex) {
 function conquerBattlefield(bfIndex, who) {
   const bf = STATE.battlefields[bfIndex];
   const p = STATE[who];
-  const label = who === 'player' ? 'Bạn' : 'AI';
-  if (bf.owner !== who) {
-    bf.owner = who;
-    p.points += 1;
-    addLog(`🚩 Chinh Phục (Conquer): ${label} chiếm ${bf.name} → +1 Điểm! (${p.points}/8)`, 'log-score');
+  const label = who === 'player' ? 'Bạn' : (STATE.mode === 'pvp' ? 'Người Chơi 2' : 'AI');
+  const res = RiftEngine.scoreConquer(STATE, who, bfIndex);
+  if (res.scored) {
+    addLog(`🚩 Chinh Phục (Conquer): ${label} chiếm ${bf.name} → +1 Điểm! (${p.points}/${STATE.winPoints})`, 'log-score');
     spawnVfxFloat(`🚩 +1 ĐIỂM CHINH PHỤC!`, who === 'player' ? 'cyan' : 'red');
     playSfx('score');
     if (!p.conqueredThisTurn[bf.id] && bf.onConquer === 'draw1') {
@@ -1004,6 +1060,10 @@ function conquerBattlefield(bfIndex, who) {
       drawCards(who, 1);
     }
     checkWin();
+  } else if (res.drewInstead) {
+    addLog(`📜 Luật Điểm Cuối: ${label} Chinh Phục ${bf.name} nhưng chưa ghi điểm ở mọi Chiến Trường khác trong lượt → Rút 1 lá bài thay vì thắng ngay!`, 'log-score');
+    spawnVfxFloat('📜 ĐIỂM CUỐI: RÚT 1 LÁ!', 'gold');
+    playSfx('play');
   }
 }
 
@@ -1055,7 +1115,15 @@ function simulateDamageAssignment(units, totalDamage, priorityUid = null) {
 }
 
 function openShowdown(bfIndex, attacker) {
-  STATE.showdown = { bfIndex, attacker, playerBonus: 0, aiBonus: 0, priorityTargetUid: null };
+  STATE.showdown = {
+    bfIndex,
+    attacker,
+    playerBonus: 0,
+    aiBonus: 0,
+    priorityTargetUid: null,
+    reactionTurn: attacker,
+    reactionStep: 0 // PvP: 0 = attacker reacts, 1 = privacy handoff, 2 = defender reacts
+  };
   addLog(`⚔️ GIAO TRANH (SHOWDOWN) tại ${STATE.battlefields[bfIndex].name}!`, 'log-combat');
   playSfx('combat');
   renderShowdownModal();
@@ -1108,24 +1176,44 @@ function renderShowdownModal() {
     aiEl.appendChild(card);
   });
 
-  const owners = RiftEngine.getShowdownReactionOwners(STATE.mode, getActiveHumanKey());
   const container = document.getElementById('sdReactions');
   container.innerHTML = '';
+  const resolveBtn = document.getElementById('btnResolveShowdown');
+
+  // PvP chung máy: phản ứng lần lượt, có màn hình che khi đổi người (không hiện bài 2 người cùng lúc!)
+  if (STATE.mode === 'pvp' && sd.reactionStep === 1) {
+    const defKey = RiftEngine.getOpponent(sd.attacker);
+    const defLabel = defKey === 'player' ? 'Người Chơi 1' : 'Người Chơi 2';
+    const readyBtn = document.createElement('button');
+    readyBtn.className = 'btn btn-primary btn-sm';
+    readyBtn.textContent = `🔒 Che bài xong — ${defLabel} bấm Sẵn Sàng để xem bài Phản Ứng`;
+    readyBtn.addEventListener('click', () => {
+      sd.reactionTurn = defKey;
+      sd.reactionStep = 2;
+      renderShowdownModal();
+    });
+    container.appendChild(readyBtn);
+    resolveBtn.disabled = true;
+    return;
+  }
+
+  resolveBtn.disabled = STATE.mode === 'pvp' && sd.reactionStep === 0;
+  const owners = RiftEngine.getShowdownReactionOwners(STATE.mode, getActiveHumanKey(), sd.reactionTurn);
   let anyReaction = false;
 
   owners.forEach(ownerKey => {
     const reactions = STATE[ownerKey].hand.filter(c => c.reaction);
     if (reactions.length === 0) return;
     anyReaction = true;
-    const ownerLabel = ownerKey === 'player' ? (STATE.mode === 'pvp' ? 'P1' : 'Bạn') : 'P2';
+    const ownerLabel = ownerKey === 'player' ? (STATE.mode === 'pvp' ? 'Người Chơi 1' : 'Bạn') : 'Người Chơi 2';
     reactions.forEach(c => {
-      const canPay = getReadyRuneCount(STATE[ownerKey]) >= c.cost;
+      const canPay = RiftEngine.canPayCost(STATE[ownerKey], c.cost, c.powerCost || {}).ok;
       const btn = document.createElement('button');
       btn.className = 'btn btn-gold btn-sm';
       btn.disabled = !canPay;
       btn.innerHTML = `${STATE.mode === 'pvp' ? `[${ownerLabel}] ` : ''}${c.name} <span class="rb-badge-energy">${RB_ICONS.energy}${c.cost}</span>`;
       btn.addEventListener('click', () => {
-        if (!spendEnergy(STATE[ownerKey], c.cost)) return;
+        if (!spendEnergy(STATE[ownerKey], c.cost, c.powerCost || {})) return;
         STATE[ownerKey].trash.push(c);
         STATE[ownerKey].hand = STATE[ownerKey].hand.filter(x => x.uid !== c.uid);
         const bonus = c.effect === 'combat_buff_3' ? 3 : 2;
@@ -1141,6 +1229,17 @@ function renderShowdownModal() {
 
   if (!anyReaction) {
     container.innerHTML = '<span style="font-size:0.78rem;color:#8da2c0;">Không có Phép Phản Ứng trên tay.</span>';
+  }
+
+  if (STATE.mode === 'pvp' && sd.reactionStep === 0) {
+    const passBtn = document.createElement('button');
+    passBtn.className = 'btn btn-outline btn-sm';
+    passBtn.textContent = 'Xong Phản Ứng → Chuyển Sang Đối Thủ ➔';
+    passBtn.addEventListener('click', () => {
+      sd.reactionStep = 1;
+      renderShowdownModal();
+    });
+    container.appendChild(passBtn);
   }
 }
 

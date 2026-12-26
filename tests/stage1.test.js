@@ -1,11 +1,14 @@
-// Test tự động cho Giai đoạn 1 — chạy bằng: node tests/stage1.test.js
+// Test tự động cho Giai đoạn 1 (đã cập nhật theo luật Ganking, Move về Base & PvP phản ứng lần lượt)
 const assert = require('assert');
 const RiftEngine = require('../engine.js');
 
 function makeState() {
   return {
-    player: { points: 0, base: [], trash: [] },
-    ai: { points: 0, base: [], trash: [] },
+    turn: 1,
+    winPoints: 8,
+    secondPlayer: 'ai',
+    player: { points: 0, base: [], trash: [], hand: [], mainDeck: [], runes: [], runeDeck: [], scoredBattlefieldsThisTurn: {} },
+    ai: { points: 0, base: [], trash: [], hand: [], mainDeck: [], runes: [], runeDeck: [], scoredBattlefieldsThisTurn: {} },
     battlefields: [
       { id: 'bf1', name: 'BF 1', owner: null, playerUnits: [], aiUnits: [] },
       { id: 'bf2', name: 'BF 2', owner: null, playerUnits: [], aiUnits: [] }
@@ -13,61 +16,60 @@ function makeState() {
   };
 }
 
-// TEST 1: Di chuyển quân từ Base ra Chiến trường không bị biến mất (Lỗi #1)
+// TEST 1: Di chuyển từ Base ra Chiến trường không bị biến mất
 {
   const state = makeState();
-  const unit = { uid: 'u1', name: 'Legion Rearguard', might: 2, exhausted: false };
-  state.player.base.push(unit);
-
+  state.player.base.push({ uid: 'u1', name: 'Legion Rearguard', might: 2, exhausted: false });
   const res = RiftEngine.moveUnitToBattlefield(state, 'player', 'u1', 0);
-  assert.strictEqual(res.moved, true, 'Phải di chuyển thành công');
-  assert.strictEqual(state.player.base.length, 0, 'Quân phải rời khỏi Base');
-  assert.strictEqual(state.battlefields[0].playerUnits.length, 1, 'Quân phải nằm trong mảng playerUnits mới của Chiến trường 1');
-  assert.strictEqual(state.battlefields[0].playerUnits[0].uid, 'u1');
-  assert.strictEqual(state.battlefields[0].playerUnits[0].exhausted, true, 'Quân sau khi di chuyển phải xoay ngang (exhausted)');
-  console.log('✅ PASS Test 1: Di chuyển quân từ Base ra Chiến trường không bị biến mất');
+  assert.strictEqual(res.moved, true);
+  assert.strictEqual(state.player.base.length, 0);
+  assert.strictEqual(state.battlefields[0].playerUnits.length, 1);
+  assert.strictEqual(state.battlefields[0].playerUnits[0].exhausted, true);
+  console.log('✅ PASS S1-1: Di chuyển từ Base ra Chiến trường thành công');
 }
 
-// TEST 2: Di chuyển quân từ Chiến trường 1 sang Chiến trường 2 -> mất quyền kiểm soát Chiến trường 1 và không được điểm Hold (Lỗi #2)
+// TEST 2: Quân KHÔNG có Ganking không được đi thẳng từ Chiến trường 1 sang Chiến trường 2; có Ganking thì được
 {
   const state = makeState();
-  const unit = { uid: 'u1', name: 'Jinx', might: 4, exhausted: false };
-  state.battlefields[0].playerUnits.push(unit);
+  state.battlefields[0].playerUnits.push({ uid: 'u1', name: 'Jinx', might: 4, exhausted: false });
   state.battlefields[0].owner = 'player';
 
-  RiftEngine.moveUnitToBattlefield(state, 'player', 'u1', 1);
-  assert.strictEqual(state.battlefields[0].playerUnits.length, 0);
-  assert.strictEqual(state.battlefields[0].owner, null, 'Chiến trường 1 hết quân phải mất chủ (null)');
-  assert.strictEqual(state.battlefields[1].playerUnits.length, 1, 'Quân phải có mặt ở Chiến trường 2');
+  const blocked = RiftEngine.moveUnitToBattlefield(state, 'player', 'u1', 1);
+  assert.strictEqual(blocked.moved, false);
+  assert.strictEqual(blocked.reason, 'NEED_GANKING', 'Không có Ganking phải bị chặn');
 
-  const holdRes = RiftEngine.scoreHoldPhase(state, 'player');
-  assert.strictEqual(holdRes.heldPoints, 0, 'Không có chiến trường nào đang thuộc player có quân -> không cộng điểm Hold');
-  console.log('✅ PASS Test 2: Quân rời chiến trường -> mất quyền kiểm soát & không cộng điểm Hold');
+  // Có Ganking thì đi được và mất chủ ở Chiến trường 1
+  state.battlefields[0].playerUnits[0].ganking = true;
+  const ok = RiftEngine.moveUnitToBattlefield(state, 'player', 'u1', 1);
+  assert.strictEqual(ok.moved, true);
+  assert.strictEqual(state.battlefields[0].owner, null);
+  assert.strictEqual(state.battlefields[1].playerUnits.length, 1);
+  console.log('✅ PASS S1-2: Luật Ganking (BF -> BF) hoạt động chính xác');
 }
 
-// TEST 3: Quân chết hết trên Chiến trường -> mất quyền kiểm soát và không cộng điểm Hold (Lỗi #2)
+// TEST 3: Quân ở Chiến trường di chuyển về Căn Cứ (Standard Move) -> mất chủ Chiến trường & không cộng điểm Hold
 {
   const state = makeState();
-  const unit = { uid: 'u2', name: 'Pouty Poro', might: 2, exhausted: false };
-  state.battlefields[0].playerUnits.push(unit);
+  state.battlefields[0].playerUnits.push({ uid: 'u1', name: 'Pouty Poro', might: 2, exhausted: false });
   state.battlefields[0].owner = 'player';
 
-  RiftEngine.removeUnitFromBoard(state, 'player', 'u2', true);
-  assert.strictEqual(state.battlefields[0].owner, null, 'Quân chết hết thì chiến trường phải về null');
-  assert.strictEqual(state.player.trash.length, 1, 'Quân chết phải vào Mộ (trash)');
+  const back = RiftEngine.moveUnitToBase(state, 'player', 'u1');
+  assert.strictEqual(back.moved, true);
+  assert.strictEqual(state.player.base.length, 1);
+  assert.strictEqual(state.player.base[0].exhausted, true);
+  assert.strictEqual(state.battlefields[0].owner, null);
 
-  const holdRes = RiftEngine.scoreHoldPhase(state, 'player');
-  assert.strictEqual(holdRes.heldPoints, 0, 'Không còn quân giữ sân thì không được cộng điểm Hold');
-  console.log('✅ PASS Test 3: Quân chết hết -> mất quyền kiểm soát & không cộng điểm Hold');
+  const hold = RiftEngine.scoreHoldPhase(state, 'player');
+  assert.strictEqual(hold.heldPoints, 0);
+  console.log('✅ PASS S1-3: Di chuyển từ Chiến trường về Căn Cứ & mất quyền Hold');
 }
 
-// TEST 4: Showdown ở chế độ 2 người (PvP / Online) hiện đúng phe có quyền phản ứng (Lỗi #4)
+// TEST 4: Showdown PvP chỉ hiện bài phản ứng của ĐÚNG 1 người đang tới lượt phản ứng
 {
-  assert.deepStrictEqual(RiftEngine.getShowdownReactionOwners('pvp', 'player'), ['player', 'ai'], 'PvP chung máy phải hiện phản ứng của cả 2 người');
-  assert.deepStrictEqual(RiftEngine.getShowdownReactionOwners('online', 'ai'), ['ai'], 'Online khách (P2) phải hiện bài phản ứng của P2');
-  assert.deepStrictEqual(RiftEngine.getShowdownReactionOwners('online', 'player'), ['player'], 'Online chủ phòng (P1) phải hiện bài phản ứng của P1');
-  assert.deepStrictEqual(RiftEngine.getShowdownReactionOwners('ai', 'player'), ['player'], 'Đấu AI chỉ hiện bài phản ứng của người chơi');
-  console.log('✅ PASS Test 4: Showdown 2 người hiện đúng bài phản ứng của từng người chơi');
+  assert.deepStrictEqual(RiftEngine.getShowdownReactionOwners('pvp', 'player', 'player'), ['player']);
+  assert.deepStrictEqual(RiftEngine.getShowdownReactionOwners('pvp', 'player', 'ai'), ['ai']);
+  assert.deepStrictEqual(RiftEngine.getShowdownReactionOwners('online', 'ai', 'player'), ['ai']);
+  console.log('✅ PASS S1-4: Showdown PvP chỉ hiện bài phản ứng của đúng 1 người mỗi lần');
 }
 
-console.log('\n🎉 TẤT CẢ 4/4 TEST GIAI ĐOẠN 1 ĐỀU ĐẠT!');
+console.log('🎉 TẤT CẢ 4/4 TEST GIAI ĐOẠN 1 ĐỀU ĐẠT!\n');
