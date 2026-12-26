@@ -1,0 +1,62 @@
+{
+  "CHANNEL_NORMAL": {
+    "title": "Giai đoạn C — Khai Thông Cổ Ngữ (Channel)",
+    "rule": "Mỗi lượt, ở Giai đoạn C (Channel), bạn tự động lật thêm 2 Cổ Ngữ (Runes) từ Bộ Cổ Ngữ ra sân trong trạng thái Sẵn Sàng để dùng làm Năng Lượng và Power."
+  },
+  "CHANNEL_SECOND": {
+    "title": "Ưu tiên người đi sau — Lật 3 Cổ Ngữ lượt 1",
+    "rule": "Theo Core Rules Riftbound, người đi sau được lật 3 Cổ Ngữ ở lượt đầu tiên (thay vì 2) để cân bằng lợi thế đi trước."
+  },
+  "HOLD_SCORE": {
+    "title": "Điểm Giữ Vững (Hold — Giai đoạn B)",
+    "rule": "Đầu lượt của bạn, mỗi Chiến Trường bạn đang kiểm soát và còn ít nhất 1 đơn vị đứng giữ sẽ mang về +1 Điểm Chiến Thắng."
+  },
+  "CONQUER_SCORE": {
+    "title": "Điểm Chinh Phục (Conquer)",
+    "rule": "Khi bạn đưa đơn vị vào Chiến Trường trống hoặc đánh thắng toàn bộ lính địch tại đó, bạn chiếm quyền kiểm soát Chiến Trường và nhận ngay +1 Điểm (tối đa 1 lần/Chiến Trường mỗi lượt)."
+  },
+  "FINAL_POINT_DRAW": {
+    "title": "Luật Điểm Cuối bằng Chinh Phục (Final Point Rule)",
+    "rule": "Để thắng bằng điểm Chinh Phục cuối cùng (ví dụ từ 7 lên 8), trong cùng lượt đó bạn phải đã ghi điểm ở MỌI Chiến Trường còn lại. Nếu chưa, bạn sẽ rút 1 lá bài thay vì thắng ngay."
+  },
+  "PLAY_UNIT": {
+    "title": "Triệu hồi Đơn vị (Play Unit)",
+    "rule": "Đơn vị mới triệu hồi sẽ vào Căn Cứ trong trạng thái Kiệt Sức (xoay ngang 90°), chưa thể di chuyển ngay trong lượt này trừ khi bạn trả thêm chi phí Tăng Tốc (Accelerate)."
+  },
+  "ACCELERATE_PAID": {
+    "title": "Tăng Tốc (Accelerate — Trả thêm chi phí)",
+    "rule": "Accelerate là chi phí TÙY CHỌN: bạn trả thêm Energy (xoay Cổ Ngữ) + Power (đưa Cổ Ngữ đúng hệ về đáy Bộ Cổ Ngữ) để đơn vị vào sân ở trạng thái Sẵn Sàng (đứng thẳng) và di chuyển được ngay lập tức!"
+  },
+  "ACCELERATE_SKIPPED": {
+    "title": "Triệu hồi thường (Không trả Accelerate)",
+    "rule": "Bạn chỉ trả chi phí gốc của lá bài nên đơn vị vào Căn Cứ trong trạng thái Kiệt Sức (xoay ngang 90°). Đầu lượt sau nó sẽ tự động Sẵn Sàng."
+  },
+  "PLAY_CHAMPION": {
+    "title": "Triệu hồi Tướng Chủ Lực (Chosen Champion)",
+    "rule": "Tướng Chủ Lực luôn sẵn sàng ở khu riêng bên trái từ đầu trận. Khi đủ Energy và Power đúng hệ, bạn có thể triệu hồi bất cứ lúc nào trong Giai đoạn Hành Động."
+  },
+  "MOVE_TO_BF": {
+    "title": "Di chuyển ra Chiến Trường (Standard Move)",
+    "rule": "Trong Giai đoạn Hành Động, bạn xoay ngang (Exhaust) 1 đơn vị đang Sẵn Sàng ở Căn Cứ để đưa nó ra Chiến Trường tranh chấp điểm."
+  },
+  "MOVE_TO_BASE": {
+    "title": "Di chuyển về Căn Cứ (Standard Move)",
+    "rule": "Theo Core Rules, đơn vị đang Sẵn Sàng ở Chiến Trường có thể xoay ngang để rút về Căn Cứ. Nếu Chiến Trường đó không còn quân của bạn nữa, bạn sẽ mất quyền kiểm soát nó."
+  },
+  "MOVE_NEED_GANKING": {
+    "title": "Luật Ganking (Di chuyển giữa 2 Chiến Trường)",
+    "rule": "Quân bình thường chỉ được đi Căn Cứ ↔ Chiến Trường. Chỉ quân có từ khóa [Ganking] mới được đi thẳng từ Chiến Trường này sang Chiến Trường khác."
+  },
+  "SHOWDOWN_TRADE": {
+    "title": "Giao Tranh & Trade bài (Showdown)",
+    "rule": "Hai bên gây sát thương ĐỒNG THỜI bằng tổng Sức Mạnh (Might, đã cộng Assault khi công và Shield khi thủ). Đơn vị có [Tank] bắt buộc nhận sát thương trước. Quân sống sót giữ vết thương tới hết lượt."
+  },
+  "POWER_RECYCLE": {
+    "title": "Chi phí Power (Recycle Cổ Ngữ)",
+    "rule": "Khác với Energy (chỉ xoay ngang Cổ Ngữ), chi phí Power yêu cầu đưa (recycle) Cổ Ngữ đúng hệ về đáy Bộ Cổ Ngữ. Bạn vẫn có thể xoay Cổ Ngữ đó trả Energy trước rồi mới recycle."
+  },
+  "BURN_OUT": {
+    "title": "Hết Bài (Burn Out)",
+    "rule": "Khi Bộ Bài Chính hết lá mà bạn buộc phải rút bài, đối thủ lập tức nhận +1 Điểm Chiến Thắng, sau đó toàn bộ Mộ (Trash) được xào lại thành Bộ Bài mới."
+  }
+}

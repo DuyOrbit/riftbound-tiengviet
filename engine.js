@@ -255,6 +255,52 @@
     return { drawnCard, burnOut };
   }
 
+  function mergePowerCosts(a = {}, b = {}) {
+    const out = { ...a };
+    for (const [k, v] of Object.entries(b || {})) {
+      if (!v) continue;
+      out[k] = (out[k] || 0) + v;
+    }
+    return out;
+  }
+
+  // Luật Accelerate (Core Rules):
+  // Accelerate là chi phí trả thêm TÙY CHỌN (không tự động miễn phí).
+  // - payAccelerate = true: trả thêm accelerateCost.energy + accelerateCost.power -> vào sân Sẵn Sàng (exhausted: false).
+  // - payAccelerate = false: chỉ trả chi phí gốc -> vào sân Kiệt Sức (exhausted: true).
+  function getUnitTotalCost(card, payAccelerate = false) {
+    let energy = card.cost || 0;
+    let power = { ...(card.powerCost || {}) };
+    if (payAccelerate && card.accelerateCost) {
+      energy += card.accelerateCost.energy || 0;
+      power = mergePowerCosts(power, card.accelerateCost.power || {});
+    }
+    return { energy, power };
+  }
+
+  function playUnit(state, actor, card, options = {}) {
+    const p = state[actor];
+    const payAccelerate = Boolean(options.payAccelerate && card.accelerateCost);
+    const total = getUnitTotalCost(card, payAccelerate);
+    const paid = payCost(p, total.energy, total.power);
+    if (!paid.ok) return { played: false, ...paid };
+
+    const unit = {
+      ...card,
+      exhausted: !payAccelerate,
+      damage: 0
+    };
+    p.base.push(unit);
+    return {
+      played: true,
+      unit,
+      accelerated: payAccelerate,
+      paidEnergy: total.energy,
+      paidPower: total.power,
+      ruleCode: payAccelerate ? 'ACCELERATE_PAID' : (card.accelerateCost ? 'ACCELERATE_SKIPPED' : 'PLAY_UNIT')
+    };
+  }
+
   // Showdown phản ứng lần lượt trong PvP chung máy (không hiện bài cả 2 cùng lúc!)
   function getShowdownReactionOwners(mode, activeHumanKey, showdownReactionTurn) {
     if (mode === 'pvp') return [showdownReactionTurn || 'player'];
@@ -277,6 +323,9 @@
     channelRunes,
     canPayCost,
     payCost,
+    mergePowerCosts,
+    getUnitTotalCost,
+    playUnit,
     drawCardWithBurnOut,
     getShowdownReactionOwners
   };

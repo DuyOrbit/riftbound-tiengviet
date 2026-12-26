@@ -28,6 +28,11 @@
     </div>
 
     <div class="hud-right">
+      <select class="hud-select" id="aiSpeedSelect" title="Tốc độ lượt của máy AI">
+        <option value="step" selected>🤖 Máy: Từng bước</option>
+        <option value="slow">🤖 Máy: Chậm (2.5s)</option>
+        <option value="med">🤖 Máy: Vừa (1.2s)</option>
+      </select>
       <button class="hud-btn btn-hint" id="btnSmartHint" title="Chỉ cho bạn nước đi tốt nhất tiếp theo">✨ Gợi Ý</button>
       <button class="hud-btn" id="btnRewind" title="Hoàn tác nước đi vừa rồi">↩ Hoàn Tác</button>
       <button class="hud-btn active" id="btnSound" title="Bật/Tắt hiệu ứng âm thanh">🔊</button>
@@ -453,6 +458,73 @@
       <div class="modal-body" style="text-align:center;">
         <p id="gameOverDesc" style="margin-bottom:20px; font-size:1rem;"></p>
         <button class="btn btn-primary btn-lg" id="btnPlayAgain">Chơi Trận Mới</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- AI STEP-BY-STEP INSPECTOR OVERLAY -->
+  <div class="ai-step-box hidden" id="aiStepBox">
+    <img id="aiStepImg" class="ai-step-img hidden" src="" alt="" />
+    <div class="ai-step-body">
+      <div class="ai-step-tag">🤖 HÀNH ĐỘNG CỦA MÁY</div>
+      <strong id="aiStepTitle">Máy đang hành động...</strong>
+      <p id="aiStepDesc">Giải thích...</p>
+      <div class="ai-step-actions">
+        <button class="btn btn-outline btn-sm" id="btnAiStepWhy">❓ Vì sao?</button>
+        <button class="btn btn-primary btn-sm" id="btnAiStepNext">Tiếp ➔</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: AI TURN SUMMARY -->
+  <div class="modal-backdrop hidden" id="aiSummaryModal">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h2>📋 Tóm Tắt Lượt Của Máy (AI)</h2>
+      </div>
+      <div class="modal-body">
+        <ul class="ai-summary-list" id="aiSummaryList"></ul>
+        <div style="text-align:center; margin-top:16px;">
+          <button class="btn btn-primary btn-lg" id="btnCloseAiSummary">Bắt Đầu Lượt Của Bạn ➔</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: WHY? (VÌ SAO?) -->
+  <div class="modal-backdrop hidden" id="whyModal">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h2>❓ Vì Sao Lại Như Vậy?</h2>
+        <button class="btn-close" id="btnCloseWhy">✕</button>
+      </div>
+      <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+        <div class="why-box">
+          <div class="why-label">📌 Chuyện vừa xảy ra trong trận</div>
+          <p id="whyHappened"></p>
+        </div>
+        <div class="why-box why-rule">
+          <div class="why-label" id="whyRuleTitle">📖 Luật Riftbound áp dụng</div>
+          <p id="whyRuleDesc"></p>
+        </div>
+        <div class="why-box why-example">
+          <div class="why-label">💡 Ví dụ với đúng lá bài &amp; con số vừa rồi</div>
+          <p id="whyExample"></p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: ACCELERATE CHOICE -->
+  <div class="modal-backdrop hidden" id="accelModal">
+    <div class="modal modal-sm" style="text-align:center;">
+      <div class="modal-header" style="justify-content:center;">
+        <h2>⚡ Chọn Có Trả Thêm Accelerate Không?</h2>
+      </div>
+      <div class="modal-body" style="display:flex; flex-direction:column; gap:12px;">
+        <p id="accelDesc" style="font-size:0.88rem; color:#c8d6e5; line-height:1.45;"></p>
+        <button class="btn btn-gold" id="btnAccelYes">⚡ Trả thêm Accelerate (Vào sân Sẵn Sàng ngay)</button>
+        <button class="btn btn-outline" id="btnAccelNo">⏳ Không trả thêm (Vào sân Xoay ngang 90°)</button>
       </div>
     </div>
   </div>

@@ -62,6 +62,140 @@ function formatRiftText(str) {
     .replace(/:rb_rune_([a-z]+):/g, (_, d) => `<strong style="color:#c89b3c;">[${d.toUpperCase()}]</strong>`);
 }
 
+// --- LOAD RULES.VI.JSON FOR "VÌ SAO?" ---
+let RULES_VI = {
+  CHANNEL_NORMAL: { title: 'Khai Thông Cổ Ngữ (Channel)', rule: 'Mỗi lượt ở Giai đoạn C, bạn tự động lật thêm 2 Cổ Ngữ Sẵn Sàng.' },
+  CHANNEL_SECOND: { title: 'Ưu tiên người đi sau (3 Cổ Ngữ)', rule: 'Người đi sau được lật 3 Cổ Ngữ ở lượt đầu tiên thay vì 2.' },
+  HOLD_SCORE: { title: 'Điểm Giữ Vững (Hold)', rule: 'Đầu lượt, mỗi Chiến Trường bạn kiểm soát và còn quân đứng giữ cho +1 Điểm.' },
+  CONQUER_SCORE: { title: 'Điểm Chinh Phục (Conquer)', rule: 'Chiếm Chiến Trường trống hoặc thắng Giao Tranh tại đó cho +1 Điểm ngay.' },
+  FINAL_POINT_DRAW: { title: 'Luật Điểm Cuối bằng Conquer', rule: 'Điểm cuối bằng Conquer chỉ tính nếu lượt đó đã ghi điểm mọi Chiến Trường còn lại; nếu không thì rút 1 lá.' },
+  PLAY_UNIT: { title: 'Triệu hồi Đơn vị', rule: 'Đơn vị mới ra sân vào Căn Cứ trong trạng thái Kiệt Sức (xoay 90°).' },
+  ACCELERATE_PAID: { title: 'Tăng Tốc (Accelerate)', rule: 'Trả thêm Energy + Power (recycle Cổ Ngữ) để đơn vị vào sân Sẵn Sàng ngay.' },
+  ACCELERATE_SKIPPED: { title: 'Triệu hồi thường', rule: 'Không trả thêm Accelerate nên đơn vị vào sân xoay ngang 90°.' },
+  PLAY_CHAMPION: { title: 'Tướng Chủ Lực (Chosen Champion)', rule: 'Triệu hồi Tướng Chủ Lực từ khu riêng khi đủ Energy và Power.' },
+  MOVE_TO_BF: { title: 'Di chuyển ra Chiến Trường', rule: 'Xoay ngang 90° đơn vị Sẵn Sàng để đưa ra Chiến Trường tranh điểm.' },
+  MOVE_NEED_GANKING: { title: 'Luật Ganking', rule: 'Chỉ quân có [Ganking] mới được đi thẳng giữa 2 Chiến Trường.' },
+  SHOWDOWN_TRADE: { title: 'Giao Tranh & Trade bài', rule: 'Hai bên gây sát thương đồng thời bằng tổng Might (+Assault/+Shield). Tank nhận sát thương trước.' },
+  BURN_OUT: { title: 'Hết Bài (Burn Out)', rule: 'Hết Bộ Bài Chính phải rút bài -> đối thủ +1 điểm, xào Mộ lại thành Bộ Bài.' }
+};
+
+fetch('rules.vi.json').then(r => r.json()).then(d => { RULES_VI = { ...RULES_VI, ...d }; }).catch(() => {});
+
+function openWhyModal(whyCtx) {
+  if (!whyCtx) return;
+  const r = RULES_VI[whyCtx.code] || { title: 'Luật Riftbound TCG', rule: 'Hành động được xử lý theo Core Rules của Riftbound.' };
+  document.getElementById('whyHappened').textContent = whyCtx.happened || '';
+  document.getElementById('whyRuleTitle').textContent = `📖 ${r.title}`;
+  document.getElementById('whyRuleDesc').textContent = r.rule;
+  document.getElementById('whyExample').textContent = whyCtx.example || whyCtx.happened || '';
+  document.getElementById('whyModal').classList.remove('hidden');
+}
+
+let currentAiStepWhy = null;
+function showAiStep({ title, desc, imgUrl, highlightSelector, whyCtx }) {
+  return new Promise(resolve => {
+    const box = document.getElementById('aiStepBox');
+    const img = document.getElementById('aiStepImg');
+    const nextBtn = document.getElementById('btnAiStepNext');
+    clearTutorialHighlights();
+    if (highlightSelector) {
+      const el = document.querySelector(highlightSelector);
+      if (el) el.classList.add('tut-highlight');
+    }
+
+    document.getElementById('aiStepTitle').textContent = title;
+    document.getElementById('aiStepDesc').textContent = desc;
+    currentAiStepWhy = whyCtx || null;
+    document.getElementById('btnAiStepWhy').style.display = whyCtx ? 'inline-block' : 'none';
+
+    if (imgUrl) {
+      img.src = imgUrl;
+      img.classList.remove('hidden');
+    } else {
+      img.classList.add('hidden');
+    }
+
+    box.classList.remove('hidden');
+    const speed = document.getElementById('aiSpeedSelect')?.value || 'step';
+
+    const finish = () => {
+      nextBtn.removeEventListener('click', finish);
+      clearTimeout(timer);
+      box.classList.add('hidden');
+      clearTutorialHighlights();
+      resolve();
+    };
+
+    let timer = null;
+    nextBtn.addEventListener('click', finish);
+    if (speed === 'slow') {
+      nextBtn.textContent = 'Tiếp (tự chạy 2.5s) ➔';
+      timer = setTimeout(finish, 2500);
+    } else if (speed === 'med') {
+      nextBtn.textContent = 'Tiếp (tự chạy 1.2s) ➔';
+      timer = setTimeout(finish, 1200);
+    } else {
+      nextBtn.textContent = 'Tiếp ➔';
+    }
+  });
+}
+
+function showAiSummaryModal(items) {
+  return new Promise(resolve => {
+    if (!items || items.length === 0) { resolve(); return; }
+    const list = document.getElementById('aiSummaryList');
+    list.innerHTML = '';
+    items.forEach(item => {
+      const li = document.createElement('li');
+      const span = document.createElement('span');
+      span.textContent = item.text;
+      li.appendChild(span);
+      if (item.whyCtx) {
+        const btn = document.createElement('button');
+        btn.className = 'log-why-btn';
+        btn.textContent = '❓ Vì sao?';
+        btn.addEventListener('click', () => openWhyModal(item.whyCtx));
+        li.appendChild(btn);
+      }
+      list.appendChild(li);
+    });
+    const modal = document.getElementById('aiSummaryModal');
+    const closeBtn = document.getElementById('btnCloseAiSummary');
+    modal.classList.remove('hidden');
+    const done = () => {
+      closeBtn.removeEventListener('click', done);
+      modal.classList.add('hidden');
+      resolve();
+    };
+    closeBtn.addEventListener('click', done);
+  });
+}
+
+function askAccelerateChoice(card) {
+  return new Promise(resolve => {
+    const ac = card.accelerateCost;
+    const pwrStr = Object.entries(ac.power || {}).map(([d, n]) => `${n} Power ${d.toUpperCase()}`).join(', ');
+    document.getElementById('accelDesc').innerHTML =
+      `Lá <strong>${card.name}</strong> có kỹ năng <strong>[Accelerate]</strong>.<br/>` +
+      `Chi phí gốc: <strong>${card.cost} Energy</strong>. Trả thêm <strong>+${ac.energy} Energy &amp; ${pwrStr}</strong> (recycle Cổ Ngữ) để vào sân <strong>Sẵn Sàng ngay</strong>?`;
+    const modal = document.getElementById('accelModal');
+    const btnYes = document.getElementById('btnAccelYes');
+    const btnNo = document.getElementById('btnAccelNo');
+    modal.classList.remove('hidden');
+
+    const cleanup = (val) => {
+      btnYes.removeEventListener('click', onYes);
+      btnNo.removeEventListener('click', onNo);
+      modal.classList.add('hidden');
+      resolve(val);
+    };
+    const onYes = () => cleanup(true);
+    const onNo = () => cleanup(false);
+    btnYes.addEventListener('click', onYes);
+    btnNo.addEventListener('click', onNo);
+  });
+}
+
 // --- WEB AUDIO SFX (NO EXTERNAL FILES NEEDED) ---
 let audioCtx = null;
 function playSfx(type) {
@@ -335,12 +469,21 @@ function isTutorialActionAllowed(action, payload) {
   return true;
 }
 
-function addLog(text, type = '') {
+function addLog(text, type = '', whyCtx = null) {
   const list = document.getElementById('logList');
   if (!list) return;
   const div = document.createElement('div');
   div.className = `log-entry ${type}`;
-  div.textContent = text;
+  const span = document.createElement('span');
+  span.textContent = text;
+  div.appendChild(span);
+  if (whyCtx) {
+    const btn = document.createElement('button');
+    btn.className = 'log-why-btn';
+    btn.textContent = 'Vì sao?';
+    btn.addEventListener('click', () => openWhyModal(whyCtx));
+    div.appendChild(btn);
+  }
   list.prepend(div);
 }
 
@@ -372,6 +515,10 @@ function startTutorial() {
 
   STATE.player = createPlayerState(jinxDeck);
   STATE.ai = createPlayerState(leeDeck);
+
+  // Give player 1 starter Fury rune before Turn 1 Channel (total 3 runes on Turn 1) so they can practice paying Accelerate (2+1 Energy + 1 Fury Power)!
+  const furyIdx = STATE.player.runeDeck.findIndex(r => r.domain === 'fury');
+  if (furyIdx !== -1) STATE.player.runes.push(STATE.player.runeDeck.splice(furyIdx, 1)[0]);
 
   // Curate starting hand for Tutorial: Legion Rearguard (2), Cleave (1), Hextech Ray (1), Pouty Poro (2)
   const wantIds = ['ogn-010-298', 'ogn-004-298', 'ogn-009-298', 'ogn-013-298'];
@@ -527,6 +674,12 @@ function initUI() {
   });
   document.getElementById('btnCloseLog').addEventListener('click', () => {
     document.getElementById('logDrawer').classList.add('hidden');
+  });
+  document.getElementById('btnCloseWhy').addEventListener('click', () => {
+    document.getElementById('whyModal').classList.add('hidden');
+  });
+  document.getElementById('btnAiStepWhy').addEventListener('click', () => {
+    if (currentAiStepWhy) openWhyModal(currentAiStepWhy);
   });
   document.getElementById('btnGuide').addEventListener('click', () => {
     document.getElementById('guideModal').classList.remove('hidden');
@@ -857,7 +1010,7 @@ function getAllUnitsOf(who) {
 function sleep(ms) { return new Promise(res => setTimeout(res, ms)); }
 
 // --- PLAYER ACTIONS ---
-function onHandCardClick(cardUid) {
+async function onHandCardClick(cardUid) {
   if (!isHumanTurn() || STATE.phase !== 'ACTION' || STATE.gameOver) return;
   const actor = getActiveHumanKey();
   const opp = getOpponentOf(actor);
@@ -885,13 +1038,30 @@ function onHandCardClick(cardUid) {
   STATE.selectedUnitUid = null;
 
   if (card.type === 'unit') {
-    spendEnergy(p, card.cost);
+    let payAccel = false;
+    if (card.accelerateCost) {
+      const accelTotal = RiftEngine.getUnitTotalCost(card, true);
+      if (RiftEngine.canPayCost(p, accelTotal.energy, accelTotal.power).ok) {
+        payAccel = await askAccelerateChoice(card);
+      }
+    }
+    const res = RiftEngine.playUnit(STATE, actor, card, { payAccelerate: payAccel });
+    if (!res.played) return;
     p.hand.splice(idx, 1);
-    const unit = { ...card, exhausted: !card.haste, damage: 0 };
-    p.base.push(unit);
-    addLog(`🃏 ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} triệu hồi ${unit.name} (${unit.might} Sức Mạnh).`, actor === 'player' ? 'log-player' : 'log-ai');
+    const label = actor === 'player' ? 'Bạn' : 'Người Chơi 2';
+    addLog(
+      `🃏 ${label} triệu hồi ${res.unit.name} (${res.unit.might} Sức Mạnh)${res.accelerated ? ' [Accelerate — Sẵn Sàng ngay!]' : ''}.`,
+      actor === 'player' ? 'log-player' : 'log-ai',
+      {
+        code: res.ruleCode,
+        happened: `${label} triệu hồi ${res.unit.name} vào Căn Cứ.`,
+        example: res.accelerated
+          ? `Bạn đã trả ${res.paidEnergy} Energy (xoay Cổ Ngữ) + recycle Power để kích hoạt Accelerate → ${res.unit.name} vào sân đứng thẳng (Sẵn Sàng di chuyển ngay).`
+          : `Bạn trả ${res.paidEnergy} Energy (chi phí gốc) → ${res.unit.name} vào sân xoay ngang 90° (Kiệt Sức).`
+      }
+    );
     playSfx('play');
-    if (unit.onPlay === 'draw1') drawCards(actor, 1);
+    if (res.unit.onPlay === 'draw1') drawCards(actor, 1);
     render();
     if (STATE.tutorial.active && STATE.tutorial.step === 2) advanceTutorial(3);
     else updateCoachHint();
@@ -927,7 +1097,7 @@ function onHandCardClick(cardUid) {
   }
 }
 
-function onPlayChampionClick() {
+async function onPlayChampionClick() {
   if (!isHumanTurn() || STATE.phase !== 'ACTION' || STATE.gameOver) return;
   if (!isTutorialActionAllowed('playChamp')) {
     setCoach('🎓 Trong Tutorial, hãy làm đúng bước đang hướng dẫn trước nhé!');
@@ -936,19 +1106,36 @@ function onPlayChampionClick() {
   const actor = getActiveHumanKey();
   const p = STATE[actor];
   if (!p.champion || !p.champion.inZone) return;
-  if (getReadyRuneCount(p) < p.champion.cost) {
-    setCoach(`⚠️ Tướng Chủ Lực "${p.champion.name}" cần ${p.champion.cost} Năng Lượng sẵn sàng.`);
+  const payCheck = RiftEngine.canPayCost(p, p.champion.cost, p.champion.powerCost || {});
+  if (!payCheck.ok) {
+    setCoach(payCheck.missing === 'POWER'
+      ? `⚠️ Thiếu Power hệ ${payCheck.domain} để triệu hồi ${p.champion.name}!`
+      : `⚠️ Tướng Chủ Lực "${p.champion.name}" cần ${p.champion.cost} Năng Lượng sẵn sàng.`);
     return;
   }
   saveSnapshot();
-  spendEnergy(p, p.champion.cost);
+  let payAccel = false;
+  if (p.champion.accelerateCost) {
+    const accelTotal = RiftEngine.getUnitTotalCost(p.champion, true);
+    if (RiftEngine.canPayCost(p, accelTotal.energy, accelTotal.power).ok) {
+      payAccel = await askAccelerateChoice(p.champion);
+    }
+  }
+  const res = RiftEngine.playUnit(STATE, actor, p.champion, { payAccelerate: payAccel });
+  if (!res.played) return;
   p.champion.inZone = false;
-  const unit = { ...p.champion, exhausted: !p.champion.haste, damage: 0 };
-  p.base.push(unit);
-  addLog(`👑 ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} triệu hồi Tướng Chủ Lực ${unit.name} (${unit.might} Sức Mạnh)!`, actor === 'player' ? 'log-player' : 'log-ai');
+  addLog(
+    `👑 ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} triệu hồi Tướng Chủ Lực ${res.unit.name} (${res.unit.might} Sức Mạnh)${res.accelerated ? ' [Accelerate]' : ''}!`,
+    actor === 'player' ? 'log-player' : 'log-ai',
+    {
+      code: res.accelerated ? 'ACCELERATE_PAID' : 'PLAY_CHAMPION',
+      happened: `Triệu hồi Tướng Chủ Lực ${res.unit.name}.`,
+      example: `Trả ${res.paidEnergy} Energy + Power → ${res.unit.name} vào Căn Cứ (${res.accelerated ? 'Sẵn Sàng ngay' : 'Xoay ngang 90°'}).`
+    }
+  );
   playSfx('score');
-  spawnVfxFloat(`👑 TRIỆU HỒI ${unit.name}!`, actor === 'player' ? 'cyan' : 'red');
-  if (unit.onPlay === 'draw1') drawCards(actor, 1);
+  spawnVfxFloat(`👑 TRIỆU HỒI ${res.unit.name}!`, actor === 'player' ? 'cyan' : 'red');
+  if (res.unit.onPlay === 'draw1') drawCards(actor, 1);
   render();
   if (STATE.tutorial.active && STATE.tutorial.step === 5) advanceTutorial(6);
   else updateCoachHint();
@@ -1294,56 +1481,90 @@ function resolveShowdown() {
   else updateCoachHint();
 }
 
-// --- AI TURN ---
+// --- AI TURN (STEP-BY-STEP WITH EXPLANATIONS & SUMMARY) ---
 async function runAITurn() {
   const ai = STATE.ai;
-  await sleep(400);
+  const summary = [];
 
-  // In tutorial turn 1, keep AI gentle so player learns Hold & Showdown smoothly
   if (STATE.tutorial.active && STATE.turn === 1) {
-    const unitIdx = ai.hand.findIndex(c => c.type === 'unit' && c.cost <= getReadyRuneCount(ai));
+    const unitIdx = ai.hand.findIndex(c => c.type === 'unit' && RiftEngine.canPayCost(ai, c.cost, c.powerCost || {}).ok);
     if (unitIdx !== -1) {
       const c = ai.hand.splice(unitIdx, 1)[0];
-      spendEnergy(ai, c.cost);
-      ai.base.push({ ...c, exhausted: true, damage: 0 });
-      addLog(`🤖 AI triệu hồi ${c.name} vào Căn Cứ.`, 'log-ai');
+      const res = RiftEngine.playUnit(STATE, 'ai', c, { payAccelerate: false });
+      const whyCtx = {
+        code: 'PLAY_UNIT',
+        happened: `Máy triệu hồi ${c.name} (${c.might} Sức Mạnh) vào Căn Cứ.`,
+        example: `Máy trả ${res.paidEnergy} Energy để gọi ${c.name}. Quân này xoay ngang 90° nên lượt này chưa tấn công được, lượt sau mới di chuyển.`
+      };
+      addLog(`🤖 AI triệu hồi ${c.name} vào Căn Cứ.`, 'log-ai', whyCtx);
+      summary.push({ text: `Triệu hồi ${c.name} (${c.might} Sức Mạnh) vào Căn Cứ.`, whyCtx });
       render();
-      await sleep(400);
+      await showAiStep({
+        title: `Máy triệu hồi ${c.name}`,
+        desc: `Máy dùng ${res.paidEnergy} Năng Lượng để gọi ${c.name} (${c.might} Sức Mạnh) chuẩn bị cho lượt sau. Hiện quân này đang xoay ngang 90° nên chưa gây nguy hiểm ngay cho bạn.`,
+        imgUrl: c.imageUrl,
+        highlightSelector: '#aiBaseMat',
+        whyCtx
+      });
     }
+    await showAiSummaryModal(summary);
     endTurn('ai');
     return;
   }
 
-  if (ai.champion && ai.champion.inZone && getReadyRuneCount(ai) >= ai.champion.cost) {
-    spendEnergy(ai, ai.champion.cost);
-    ai.champion.inZone = false;
-    ai.base.push({ ...ai.champion, exhausted: !ai.champion.haste, damage: 0 });
-    addLog(`👑 AI triệu hồi Tướng Chủ Lực ${ai.champion.name}!`, 'log-ai');
-    render();
-    await sleep(400);
-  }
-
-  let played = true;
-  while (played && !STATE.gameOver) {
-    played = false;
-    const ready = getReadyRuneCount(ai);
-    const idx = ai.hand.findIndex(c => c.cost <= ready && (c.type === 'unit' || c.effect === 'draw_2'));
-    if (idx !== -1) {
-      const c = ai.hand.splice(idx, 1)[0];
-      spendEnergy(ai, c.cost);
-      if (c.type === 'unit') {
-        ai.base.push({ ...c, exhausted: !c.haste, damage: 0 });
-        addLog(`🤖 AI triệu hồi ${c.name} (${c.might} Sức Mạnh).`, 'log-ai');
-      } else {
-        ai.trash.push(c);
-        drawCards('ai', 2);
-      }
-      played = true;
+  // 1. Play Champion if affordable
+  if (ai.champion && ai.champion.inZone && RiftEngine.canPayCost(ai, ai.champion.cost, ai.champion.powerCost || {}).ok) {
+    const res = RiftEngine.playUnit(STATE, 'ai', ai.champion, { payAccelerate: false });
+    if (res.played) {
+      ai.champion.inZone = false;
+      const whyCtx = {
+        code: 'PLAY_CHAMPION',
+        happened: `Máy triệu hồi Tướng Chủ Lực ${res.unit.name} (${res.unit.might} Sức Mạnh).`,
+        example: `Máy đủ ${res.paidEnergy} Energy + Power nên gọi Tướng Chủ Lực ra Căn Cứ để chuẩn bị tranh chấp Chiến Trường.`
+      };
+      addLog(`👑 AI triệu hồi Tướng Chủ Lực ${res.unit.name}!`, 'log-ai', whyCtx);
+      summary.push({ text: `Triệu hồi Tướng Chủ Lực ${res.unit.name} (${res.unit.might} Sức Mạnh).`, whyCtx });
       render();
-      await sleep(350);
+      await showAiStep({
+        title: `Máy triệu hồi Tướng Chủ Lực: ${res.unit.name}`,
+        desc: `Máy gọi Tướng mạnh nhất (${res.unit.might} Sức Mạnh) ra Căn Cứ. Lượt sau Tướng này sẽ Sẵn Sàng tiến ra Chiến Trường — bạn nên chuẩn bị quân hoặc phép đối phó!`,
+        imgUrl: res.unit.imageUrl,
+        highlightSelector: '#aiBaseMat',
+        whyCtx
+      });
     }
   }
 
+  // 2. Play units from hand
+  let played = true;
+  while (played && !STATE.gameOver) {
+    played = false;
+    const idx = ai.hand.findIndex(c => c.type === 'unit' && RiftEngine.canPayCost(ai, c.cost, c.powerCost || {}).ok);
+    if (idx !== -1) {
+      const c = ai.hand.splice(idx, 1)[0];
+      const res = RiftEngine.playUnit(STATE, 'ai', c, { payAccelerate: false });
+      if (res.played) {
+        const whyCtx = {
+          code: 'PLAY_UNIT',
+          happened: `Máy triệu hồi ${c.name} (${c.might} Sức Mạnh).`,
+          example: `Máy xoay ${res.paidEnergy} Cổ Ngữ trả Energy. ${c.name} vào Căn Cứ trong trạng thái xoay ngang 90°.`
+        };
+        addLog(`🤖 AI triệu hồi ${c.name} (${c.might} Sức Mạnh).`, 'log-ai', whyCtx);
+        summary.push({ text: `Triệu hồi ${c.name} (${c.might} Sức Mạnh).`, whyCtx });
+        played = true;
+        render();
+        await showAiStep({
+          title: `Máy triệu hồi ${c.name}`,
+          desc: `Máy bổ sung lực lượng ${c.might} Sức Mạnh vào Căn Cứ để lượt sau đi chiếm Chiến Trường.`,
+          imgUrl: c.imageUrl,
+          highlightSelector: '#aiBaseMat',
+          whyCtx
+        });
+      }
+    }
+  }
+
+  // 3. Move ready units to Battlefields
   for (const unit of ai.base.filter(u => !u.exhausted)) {
     if (STATE.gameOver) return;
     let targetIdx = STATE.battlefields.findIndex(bf => bf.owner !== 'ai' && bf.playerUnits.length === 0);
@@ -1352,13 +1573,27 @@ async function runAITurn() {
     }
     if (targetIdx !== -1) {
       const bf = STATE.battlefields[targetIdx];
-      removeUnit('ai', unit.uid, false);
-      unit.exhausted = true;
-      bf.aiUnits.push(unit);
-      addLog(`🏃 AI di chuyển ${unit.name} vào ${bf.name}!`, 'log-ai');
+      const moveRes = RiftEngine.moveUnitToBattlefield(STATE, 'ai', unit.uid, targetIdx);
+      if (!moveRes.moved) continue;
+      const whyCtx = {
+        code: 'MOVE_TO_BF',
+        happened: `Máy di chuyển ${unit.name} (${unit.might} Sức Mạnh) vào ${bf.name}.`,
+        example: `Máy xoay ngang ${unit.name} để tiến vào ${bf.name} nhằm Chinh Phục (+1 điểm) hoặc ép Giao Tranh với bạn.`
+      };
+      addLog(`🏃 AI di chuyển ${unit.name} vào ${bf.name}!`, 'log-ai', whyCtx);
+      summary.push({ text: `Di chuyển ${unit.name} vào ${bf.name}.`, whyCtx });
       render();
-      await sleep(400);
-      if (bf.playerUnits.length > 0) {
+      await showAiStep({
+        title: `Máy tấn công ${bf.name}!`,
+        desc: moveRes.triggersShowdown
+          ? `Máy đưa ${unit.name} (${unit.might} Sức Mạnh) vào ${bf.name} để Giao Tranh với quân của bạn! Chuẩn bị dùng Phép Phản Ứng nếu cần.`
+          : `Máy đưa ${unit.name} chiếm ${bf.name} đang trống để ghi +1 điểm Chinh Phục (Conquer)!`,
+        imgUrl: unit.imageUrl,
+        highlightSelector: `#battlefieldsRow .battlefield-card:nth-child(${targetIdx + 1})`,
+        whyCtx
+      });
+
+      if (moveRes.triggersShowdown) {
         openShowdown(targetIdx, 'ai');
         while (STATE.showdown !== null) await sleep(200);
         if (STATE.gameOver) return;
@@ -1369,7 +1604,11 @@ async function runAITurn() {
       }
     }
   }
-  await sleep(300);
+
+  if (summary.length === 0) {
+    summary.push({ text: 'Máy không có nước đi mới trong lượt này và kết thúc lượt.' });
+  }
+  await showAiSummaryModal(summary);
   endTurn('ai');
 }
 

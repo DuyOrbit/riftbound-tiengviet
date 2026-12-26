@@ -1327,6 +1327,86 @@ html, body {
 .glossary-item { background: rgba(0, 0, 0, 0.25); padding: 7px 9px; border-radius: 7px; border-left: 3px solid var(--border-gold); font-size: 0.8rem; }
 .glossary-item strong { color: var(--gold); display: block; }
 
+.hud-select {
+  background: #11213b;
+  border: 1px solid var(--border-dim);
+  color: var(--text-main);
+  font-size: 0.74rem;
+  font-weight: 600;
+  padding: 4px 7px;
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+/* AI STEP-BY-STEP FLOATING BOX */
+.ai-step-box {
+  position: fixed;
+  top: 56px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 560px;
+  max-width: calc(100vw - 24px);
+  background: rgba(9, 20, 40, 0.97);
+  border: 2px solid var(--red);
+  border-radius: 14px;
+  padding: 12px 14px;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  z-index: 1200;
+  box-shadow: 0 14px 40px rgba(0, 0, 0, 0.8);
+}
+.ai-step-box.hidden { display: none; }
+.ai-step-img { width: 92px; border-radius: 7px; border: 1px solid var(--border-gold); flex-shrink: 0; }
+.ai-step-img.hidden { display: none; }
+.ai-step-body { flex: 1; display: flex; flex-direction: column; gap: 5px; }
+.ai-step-tag { font-size: 0.68rem; font-weight: 800; color: #ff7689; letter-spacing: 0.6px; }
+.ai-step-body strong { font-size: 0.98rem; color: var(--gold); }
+.ai-step-body p { font-size: 0.84rem; color: var(--text-main); line-height: 1.4; }
+.ai-step-actions { display: flex; gap: 8px; margin-top: 4px; }
+
+.ai-summary-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ai-summary-list li {
+  background: rgba(255, 255, 255, 0.04);
+  border-left: 3px solid var(--red);
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 0.86rem;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+
+.why-box {
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid var(--border-dim);
+  border-radius: 9px;
+  padding: 10px 12px;
+}
+.why-box.why-rule { border-color: rgba(200, 155, 60, 0.55); background: rgba(200, 155, 60, 0.08); }
+.why-box.why-example { border-color: rgba(10, 200, 185, 0.5); background: rgba(10, 200, 185, 0.08); }
+.why-label { font-size: 0.75rem; font-weight: 800; color: var(--gold); margin-bottom: 4px; text-transform: uppercase; }
+.why-box p { font-size: 0.88rem; color: var(--text-main); line-height: 1.45; }
+
+.log-why-btn {
+  margin-left: 6px;
+  background: rgba(10, 200, 185, 0.16);
+  border: 1px solid rgba(10, 200, 185, 0.45);
+  color: var(--cyan);
+  font-size: 0.66rem;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 5px;
+  cursor: pointer;
+}
+.log-why-btn:hover { background: rgba(10, 200, 185, 0.35); }
+
 /* CARD INSPECTOR TOOLTIP */
 .card-tooltip {
   position: fixed;
