@@ -58,5 +58,25 @@
   "BURN_OUT": {
     "title": "Hết Bài (Burn Out)",
     "rule": "Khi Bộ Bài Chính hết lá mà bạn buộc phải rút bài, đối thủ lập tức nhận +1 Điểm Chiến Thắng, sau đó toàn bộ Mộ (Trash) được xào lại thành Bộ Bài mới."
+  },
+  "WRONG_TIMING_CHAIN": {
+    "title": "Thời điểm Chuỗi Phản Ứng (Closed State)",
+    "rule": "Theo Core Rules, khi có lá bài/kỹ năng đang nằm trên Chuỗi (Chain), CHỈ các lá có từ khóa [Reaction] hoặc lật lá [Hidden] mới được dùng để phản ứng. Lá [Action] và lá thường không phản ứng được."
+  },
+  "WRONG_TIMING_SHOWDOWN": {
+    "title": "Thời điểm Giao Tranh (Showdown Open)",
+    "rule": "Trong cửa sổ Giao Tranh, chỉ được dùng các lá [Action] hoặc [Reaction]. Không thể triệu hồi Đơn vị hay gắn Trang Bị thường lúc đang Giao Tranh."
+  },
+  "NOT_ENOUGH_ENERGY": {
+    "title": "Thiếu Năng Lượng (Energy)",
+    "rule": "Để trả Energy, bạn cần đủ số Cổ Ngữ đang Sẵn Sàng (đứng thẳng 0°) để xoay ngang (Exhaust)."
+  },
+  "NO_VALID_TARGET": {
+    "title": "Chưa có mục tiêu hợp lệ",
+    "rule": "Lá bài yêu cầu chọn mục tiêu (ví dụ: gây sát thương lên 1 đơn vị địch, hoặc gắn Trang Bị cho đồng minh) chỉ dùng được khi trên sân có ít nhất 1 mục tiêu hợp lệ."
+  },
+  "UNIT_EXHAUSTED": {
+    "title": "Đơn vị đang Kiệt Sức (Xoay ngang 90°)",
+    "rule": "Đơn vị vừa triệu hồi (không trả Accelerate) hoặc vừa di chuyển sẽ xoay ngang 90°. Đầu lượt sau (Giai đoạn A — Awaken) nó sẽ tự xoay thẳng lại."
   }
 }

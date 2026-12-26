@@ -1075,9 +1075,42 @@ html, body {
   z-index: 20;
 }
 
-.card.playable {
-  border-color: var(--cyan);
-  box-shadow: 0 0 10px rgba(10, 200, 185, 0.55);
+.card.glow-green, .card.playable {
+  border-color: #2ecc71;
+  box-shadow: 0 0 14px rgba(46, 204, 113, 0.7), inset 0 0 8px rgba(46, 204, 113, 0.25);
+}
+
+.card.glow-gold {
+  border-color: #f1c40f !important;
+  animation: reactionGoldPulse 1s infinite ease-in-out;
+}
+
+@keyframes reactionGoldPulse {
+  0%, 100% { box-shadow: 0 0 10px rgba(241, 196, 15, 0.65); }
+  50% { box-shadow: 0 0 26px rgba(241, 196, 15, 1); }
+}
+
+.card.glow-dim {
+  opacity: 0.48;
+  filter: grayscale(0.45);
+}
+.card.glow-dim:hover {
+  opacity: 0.92;
+  filter: none;
+}
+
+.tt-unusable {
+  background: rgba(232, 64, 87, 0.16);
+  border: 1px solid rgba(232, 64, 87, 0.5);
+  color: #ff9aa7;
+  font-size: 0.76rem;
+  padding: 6px 8px;
+  border-radius: 6px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  pointer-events: auto;
 }
 
 .card.selected {
@@ -1406,6 +1439,28 @@ html, body {
   cursor: pointer;
 }
 .log-why-btn:hover { background: rgba(10, 200, 185, 0.35); }
+
+/* REDUCE MOTION SUPPORT */
+body.reduce-motion *,
+body.reduce-motion *::before,
+body.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+.card-flipping {
+  will-change: transform, opacity;
+  z-index: 40 !important;
+}
 
 /* CARD INSPECTOR TOOLTIP */
 .card-tooltip {

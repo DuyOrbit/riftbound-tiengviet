@@ -23,6 +23,7 @@ const STATE = {
   ai: null,
   history: [], // For Rewind (Hoàn Tác)
   soundEnabled: true,
+  reduceMotion: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   tutorial: {
     active: false,
     step: 0
@@ -272,41 +273,92 @@ function spawnVfxFloat(text, color = 'gold') {
   setTimeout(() => div.remove(), 1300);
 }
 
+function promptPlayerReaction(triggerDesc) {
+  return new Promise(resolve => {
+    const mode = document.getElementById('reactionModeSelect')?.value || 'auto';
+    if (mode === 'off' || STATE.mode === 'pvp' || STATE.mode === 'online') { resolve(); return; }
+
+    const usable = RiftEngine.getUsableActions(STATE, 'player', 'CHAIN_RESPONSE');
+    const reactCards = STATE.player.hand.filter(c => usable.hand[c.uid]?.usable);
+
+    if (mode === 'auto' && reactCards.length === 0) { resolve(); return; }
+
+    const modal = document.getElementById('reactionPromptModal');
+    const descEl = document.getElementById('rpDesc');
+    const btnsEl = document.getElementById('rpButtons');
+    const passBtn = document.getElementById('btnRpPass');
+
+    descEl.textContent = reactCards.length > 0
+      ? `${triggerDesc} — Bạn có ${reactCards.length} lá [Reaction] dùng được ngay!`
+      : `${triggerDesc} — Bạn đang bật "Luôn hỏi", nhưng hiện không có lá [Reaction] nào đủ điều kiện.`;
+
+    btnsEl.innerHTML = '';
+    const finish = () => {
+      passBtn.removeEventListener('click', finish);
+      modal.classList.add('hidden');
+      resolve();
+    };
+
+    reactCards.forEach(c => {
+      const btn = document.createElement('button');
+      btn.className = 'btn btn-gold';
+      btn.innerHTML = `⚡ Dùng ${c.name} <span class="rb-badge-energy">${RB_ICONS.energy}${c.cost}</span>`;
+      btn.addEventListener('click', () => {
+        if (!spendEnergy(STATE.player, c.cost, c.powerCost || {})) return;
+        STATE.player.trash.push(c);
+        STATE.player.hand = STATE.player.hand.filter(x => x.uid !== c.uid);
+        addLog(`⚡ Bạn phản ứng bằng ${c.name}!`, 'log-player', {
+          code: 'WRONG_TIMING_CHAIN',
+          happened: `Bạn dùng lá [Reaction] ${c.name} để phản ứng với nước đi của máy.`,
+          example: `Trong Closed State, lá [Reaction] ${c.name} tốn ${c.cost} Energy được phép kích hoạt ngay trên Chuỗi (Chain).`
+        });
+        playSfx('play');
+        render();
+        finish();
+      });
+      btnsEl.appendChild(btn);
+    });
+
+    passBtn.addEventListener('click', finish);
+    modal.classList.remove('hidden');
+  });
+}
+
 function triggerSmartHint() {
   if (STATE.activePlayer !== 'player' || STATE.phase !== 'ACTION' || STATE.gameOver) return;
   clearTutorialHighlights();
   const p = STATE.player;
-  const ready = getReadyRuneCount(p);
+  const usable = RiftEngine.getUsableActions(STATE, 'player', 'MAIN_OPEN');
 
-  const readyUnit = p.base.find(u => !u.exhausted);
+  const readyUnit = p.base.find(u => usable.units[u.uid]?.usable);
   if (readyUnit) {
-    const el = document.querySelector('#playerBaseUnits .card:not(.exhausted)');
+    const el = document.querySelector('#playerBaseUnits .card.glow-green');
     if (el) el.classList.add('tut-highlight');
-    setCoach(`✨ Gợi ý: Nhấn vào "${readyUnit.name}" đang Sẵn Sàng ở Căn Cứ rồi nhấn vào Chiến Trường để Chinh Phục (+1 điểm)!`);
+    setCoach(`✨ Gợi ý: Nhấn vào "${readyUnit.name}" đang phát sáng xanh ở Căn Cứ rồi nhấn vào Chiến Trường để Chinh Phục (+1 điểm)!`);
     playSfx('play');
     return;
   }
 
-  if (p.champion.inZone && ready >= p.champion.cost) {
+  if (usable.champion.usable) {
     const el = document.getElementById('playerChampSlot');
     if (el) el.classList.add('tut-highlight');
-    setCoach(`✨ Gợi ý: Bạn đủ ${p.champion.cost} Cổ Ngữ — hãy nhấn vào Tướng Chủ Lực "${p.champion.name}" ở góc trái để triệu hồi!`);
+    setCoach(`✨ Gợi ý: ${usable.champion.reasonText}`);
     playSfx('play');
     return;
   }
 
-  const playableCard = p.hand.find(c => c.cost <= ready && !c.reaction);
+  const playableCard = p.hand.find(c => usable.hand[c.uid]?.usable);
   if (playableCard) {
     const el = document.querySelector(`#playerHand .card[data-card-id="${playableCard.id}"]`);
     if (el) el.classList.add('tut-highlight');
-    setCoach(`✨ Gợi ý: Hãy nhấn vào lá "${playableCard.name}" (${playableCard.cost} 💎) trên tay để đánh ra!`);
+    setCoach(`✨ Gợi ý: Hãy nhấn vào lá "${playableCard.name}" đang phát sáng xanh trên tay để đánh ra!`);
     playSfx('play');
     return;
   }
 
   const endBtn = document.getElementById('btnEndTurn');
   if (endBtn) endBtn.classList.add('tut-highlight');
-  setCoach('✨ Gợi ý: Bạn đã hết nước đi chính. Hãy nhấn "KẾT THÚC LƯỢT" để sang lượt đối thủ!');
+  setCoach('✨ Gợi ý: Bạn đã hết nước đi khả dụng. Hãy nhấn "KẾT THÚC LƯỢT" để sang lượt đối thủ!');
   playSfx('turn');
 }
 
@@ -668,6 +720,19 @@ function initUI() {
     e.currentTarget.textContent = STATE.soundEnabled ? '🔊' : '🔇';
     e.currentTarget.classList.toggle('active', STATE.soundEnabled);
   });
+  const rmBtn = document.getElementById('btnReduceMotion');
+  if (rmBtn) {
+    if (STATE.reduceMotion) {
+      document.body.classList.add('reduce-motion');
+      rmBtn.textContent = '✨ Hiệu ứng: Giảm';
+    }
+    rmBtn.addEventListener('click', () => {
+      STATE.reduceMotion = !STATE.reduceMotion;
+      document.body.classList.toggle('reduce-motion', STATE.reduceMotion);
+      rmBtn.textContent = STATE.reduceMotion ? '✨ Hiệu ứng: Giảm' : '✨ Hiệu ứng: Bật';
+      rmBtn.classList.toggle('active', STATE.reduceMotion);
+    });
+  }
 
   document.getElementById('btnToggleLog').addEventListener('click', () => {
     document.getElementById('logDrawer').classList.toggle('hidden');
@@ -1512,8 +1577,9 @@ async function runAITurn() {
     return;
   }
 
-  // 1. Play Champion if affordable
-  if (ai.champion && ai.champion.inZone && RiftEngine.canPayCost(ai, ai.champion.cost, ai.champion.powerCost || {}).ok) {
+  // 1. Play Champion if usable (dùng chung getUsableActions)
+  let aiUsable = RiftEngine.getUsableActions(STATE, 'ai', 'MAIN_OPEN');
+  if (aiUsable.champion.usable) {
     const res = RiftEngine.playUnit(STATE, 'ai', ai.champion, { payAccelerate: false });
     if (res.played) {
       ai.champion.inZone = false;
@@ -1532,14 +1598,16 @@ async function runAITurn() {
         highlightSelector: '#aiBaseMat',
         whyCtx
       });
+      await promptPlayerReaction(`Máy vừa triệu hồi ${res.unit.name}`);
     }
   }
 
-  // 2. Play units from hand
+  // 2. Play units from hand (dùng chung getUsableActions)
   let played = true;
   while (played && !STATE.gameOver) {
     played = false;
-    const idx = ai.hand.findIndex(c => c.type === 'unit' && RiftEngine.canPayCost(ai, c.cost, c.powerCost || {}).ok);
+    aiUsable = RiftEngine.getUsableActions(STATE, 'ai', 'MAIN_OPEN');
+    const idx = ai.hand.findIndex(c => c.type === 'unit' && aiUsable.hand[c.uid]?.usable);
     if (idx !== -1) {
       const c = ai.hand.splice(idx, 1)[0];
       const res = RiftEngine.playUnit(STATE, 'ai', c, { payAccelerate: false });
@@ -1631,22 +1699,110 @@ function updateCoachHint() {
   else setCoach('✅ Hết nước đi chính — nhấn "KẾT THÚC LƯỢT" ở góc phải dưới.');
 }
 
-// --- RENDER ---
+// --- DOM RECONCILIATION BY UID + FLIP ANIMATION ENGINE (BƯỚC 1) ---
+const CARD_DOM_CACHE = new Map(); // uid -> HTMLElement
+
+function captureFlipRects() {
+  const rects = new Map();
+  document.querySelectorAll('[data-uid]').forEach(el => {
+    const uid = el.dataset.uid;
+    if (!uid) return;
+    const r = el.getBoundingClientRect();
+    if (r.width > 0 && r.height > 0) {
+      rects.set(uid, { left: r.left, top: r.top, width: r.width, height: r.height });
+    }
+  });
+  return rects;
+}
+
+function playFlipTransitions(prevRects) {
+  if (STATE.reduceMotion) return;
+  document.querySelectorAll('[data-uid]').forEach(el => {
+    const uid = el.dataset.uid;
+    const prev = prevRects.get(uid);
+    if (!prev) return; // Lá mới -> chỉ chạy card-enter, không FLIP
+
+    const targetTransform = el.dataset.baseTransform || '';
+    const next = el.getBoundingClientRect();
+    const dx = prev.left - next.left;
+    const dy = prev.top - next.top;
+    if (Math.abs(dx) < 1.5 && Math.abs(dy) < 1.5) return;
+
+    // INVERT: đặt ngay về vị trí cũ không transition
+    el.classList.add('card-flipping');
+    el.style.transition = 'none';
+    el.style.transform = `translate3d(${dx}px, ${dy}px, 0) ${targetTransform}`;
+
+    // Force reflow
+    void el.offsetWidth;
+
+    // PLAY: trượt mượt về vị trí mới (chỉ animate transform & opacity)
+    requestAnimationFrame(() => {
+      el.style.transition = 'transform 0.38s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.25s ease';
+      el.style.transform = targetTransform;
+      const cleanup = () => {
+        el.classList.remove('card-flipping');
+        el.style.transition = '';
+        el.removeEventListener('transitionend', cleanup);
+      };
+      el.addEventListener('transitionend', cleanup);
+      setTimeout(cleanup, 420);
+    });
+  });
+}
+
+function reconcileContainer(container, desiredElements, preserveSelector = null) {
+  const desiredSet = new Set(desiredElements);
+  Array.from(container.children).forEach(child => {
+    if (preserveSelector && child.matches(preserveSelector)) return;
+    if (!desiredSet.has(child)) child.remove();
+  });
+  desiredElements.forEach(el => {
+    if (el.parentNode !== container) {
+      container.appendChild(el);
+    }
+  });
+}
+
+function getOrCreateCardEl(uid, prevRects) {
+  let el = CARD_DOM_CACHE.get(uid);
+  const isNew = !el || !prevRects.has(uid);
+  if (!el) {
+    el = document.createElement('div');
+    el.dataset.uid = uid;
+    CARD_DOM_CACHE.set(uid, el);
+  }
+  return { el, isNew };
+}
+
+function pruneUnusedCardCache(activeUids) {
+  for (const uid of CARD_DOM_CACHE.keys()) {
+    if (!activeUids.has(uid)) {
+      CARD_DOM_CACHE.delete(uid);
+    }
+  }
+}
+
+// --- RENDER (GIỮ PHẦN TỬ THEO UID + FLIP) ---
 function render() {
   if (!STATE.player || !STATE.ai) return;
+
+  // FIRST: chụp vị trí cũ của mọi lá trước khi cập nhật DOM
+  const prevRects = captureFlipRects();
+  const activeUids = new Set();
 
   // Vertical 0 -> 8 Score Track
   const stNodes = document.getElementById('scoreTrackNodes');
   let stHtml = '';
-  for (let i = 8; i >= 0; i--) {
+  for (let i = STATE.winPoints; i >= 0; i--) {
     const hasP = STATE.player.points === i;
     const hasA = STATE.ai.points === i;
     const cls = (hasP && hasA) ? 'has-both' : hasP ? 'has-player' : hasA ? 'has-ai' : '';
-    stHtml += `<div class="st-node ${i === 8 ? 'win-node' : ''} ${cls}">${i === 8 ? '🏆' : i}</div>`;
+    stHtml += `<div class="st-node ${i === STATE.winPoints ? 'win-node' : ''} ${cls}">${i === STATE.winPoints ? '🏆' : i}</div>`;
   }
   stNodes.innerHTML = stHtml;
 
-  document.getElementById('turnBadge').textContent = `Lượt ${STATE.turn} · ${STATE.activePlayer === 'player' ? 'Bạn' : 'AI'}`;
+  document.getElementById('turnBadge').textContent = `Lượt ${STATE.turn} · ${STATE.activePlayer === 'player' ? 'Bạn' : (STATE.mode === 'pvp' ? 'Người Chơi 2' : 'AI')}`;
   document.getElementById('aiDeckName').textContent = STATE.ai.deckDef.name;
   document.getElementById('aiHandCount').textContent = STATE.ai.hand.length;
   document.getElementById('aiDeckCount').textContent = STATE.ai.mainDeck.length;
@@ -1662,126 +1818,197 @@ function render() {
 
   document.getElementById('btnEndTurn').disabled = !(isHumanTurn() && STATE.phase === 'ACTION' && !STATE.gameOver);
 
+  const handOwnerKey = getActiveHumanKey();
+  const uiContext = STATE.showdown ? 'SHOWDOWN_OPEN' : 'MAIN_OPEN';
+  const usable = RiftEngine.getUsableActions(STATE, handOwnerKey, uiContext);
+
   renderLegendSlot('aiLegendSlot', STATE.ai.deckDef.legend);
-  renderLegendSlot('playerLegendSlot', STATE.player.deckDef.legend);
-  renderChampSlot('aiChampSlot', STATE.ai.champion, STATE.mode === 'pvp' && STATE.activePlayer === 'ai');
-  renderChampSlot('playerChampSlot', STATE.player.champion, STATE.activePlayer === 'player');
+  renderLegendSlot('playerLegendSlot', STATE.player.deckDef.legend, usable.legend);
+  renderChampSlot('aiChampSlot', STATE.ai.champion, STATE.mode === 'pvp' && STATE.activePlayer === 'ai', handOwnerKey === 'ai' ? usable.champion : null);
+  renderChampSlot('playerChampSlot', STATE.player.champion, STATE.activePlayer === 'player', handOwnerKey === 'player' ? usable.champion : null);
 
-  renderUnitRow('aiBaseUnits', STATE.ai.base, 'ai');
-  renderUnitRow('playerBaseUnits', STATE.player.base, 'player');
+  // Reconcile Runes by uid
+  reconcileRunes('aiRunes', STATE.ai.runes, prevRects, activeUids);
+  reconcileRunes('playerRunes', STATE.player.runes, prevRects, activeUids);
 
-  // Runes (AI & Player)
-  document.getElementById('aiRunes').innerHTML = STATE.ai.runes.map(r =>
-    `<div class="rune-chip ${r.exhausted ? 'exhausted' : ''}"><img src="${DOMAINS[r.domain].imageUrl}" /></div>`
-  ).join('');
-  document.getElementById('playerRunes').innerHTML = STATE.player.runes.map(r =>
-    `<div class="rune-chip ${r.exhausted ? 'exhausted' : ''}" title="${DOMAINS[r.domain].name}"><img src="${DOMAINS[r.domain].imageUrl}" /></div>`
-  ).join('');
-
-  // Battlefields
+  // Reconcile Battlefields (không xóa & tạo lại nếu cùng 2 battlefield)
   const bfRow = document.getElementById('battlefieldsRow');
-  bfRow.innerHTML = '';
+  const existingBfs = Array.from(bfRow.children);
+  const sameBfs = existingBfs.length === STATE.battlefields.length &&
+    STATE.battlefields.every((bf, i) => existingBfs[i].dataset.bfId === bf.id);
+
+  if (!sameBfs) {
+    bfRow.innerHTML = '';
+    STATE.battlefields.forEach((bf, idx) => {
+      const div = document.createElement('div');
+      div.dataset.bfId = bf.id;
+      div.style.backgroundImage = `url('${bf.imageUrl}')`;
+      div.innerHTML = `
+        <div class="bf-header">
+          <span class="bf-name">${bf.name} <small style="opacity:0.7;">(${bf.enName})</small></span>
+          <span class="bf-owner-badge" id="bf_owner_${idx}"></span>
+        </div>
+        <div class="bf-effect">${bf.effectText}</div>
+        <div class="bf-lanes">
+          <div class="bf-lane" id="bf_ai_${idx}"><span class="bf-lane-label">AI</span></div>
+          <div class="bf-lane" id="bf_pl_${idx}"><span class="bf-lane-label">BẠN</span></div>
+        </div>
+        <div class="bf-move-cta hidden" id="bf_cta_${idx}"><span>⚔️ NHẤN ĐỂ DI CHUYỂN VÀO ĐÂY</span></div>
+      `;
+      div.addEventListener('click', (e) => {
+        if (e.target.closest('.card')) return;
+        onBattlefieldClick(idx);
+      });
+      bfRow.appendChild(div);
+    });
+  }
+
   STATE.battlefields.forEach((bf, idx) => {
-    const div = document.createElement('div');
+    const div = bfRow.children[idx];
     const ownerCls = bf.owner === 'player' ? 'owner-player' : bf.owner === 'ai' ? 'owner-ai' : '';
     const targetCls = STATE.selectedUnitUid ? 'move-target' : '';
     div.className = `battlefield-card ${ownerCls} ${targetCls}`;
-    div.style.backgroundImage = `url('${bf.imageUrl}')`;
-    const ownerText = bf.owner === 'player' ? 'Bạn kiểm soát' : bf.owner === 'ai' ? 'AI kiểm soát' : 'Chưa ai chiếm';
-    const ownerBadgeCls = bf.owner === 'player' ? 'player' : bf.owner === 'ai' ? 'ai' : '';
 
-    div.innerHTML = `
-      <div class="bf-header">
-        <span class="bf-name">${bf.name} <small style="opacity:0.7;">(${bf.enName})</small></span>
-        <span class="bf-owner-badge ${ownerBadgeCls}">${ownerText}</span>
-      </div>
-      <div class="bf-effect">${bf.effectText}</div>
-      <div class="bf-lanes">
-        <div class="bf-lane" id="bf_ai_${idx}"><span class="bf-lane-label">AI</span></div>
-        <div class="bf-lane" id="bf_pl_${idx}"><span class="bf-lane-label">BẠN</span></div>
-      </div>
-      ${STATE.selectedUnitUid && !bf.playerUnits.some(u => u.uid === STATE.selectedUnitUid) ? '<div class="bf-move-cta"><span>⚔️ NHẤN ĐỂ DI CHUYỂN VÀO ĐÂY</span></div>' : ''}
-    `;
-    div.addEventListener('click', (e) => {
-      if (e.target.closest('.card')) return;
-      onBattlefieldClick(idx);
-    });
-    bfRow.appendChild(div);
-    renderUnitRow(`bf_ai_${idx}`, bf.aiUnits, 'ai', true);
-    renderUnitRow(`bf_pl_${idx}`, bf.playerUnits, 'player', true);
+    const badge = document.getElementById(`bf_owner_${idx}`);
+    if (badge) {
+      badge.textContent = bf.owner === 'player' ? 'Bạn kiểm soát' : bf.owner === 'ai' ? (STATE.mode === 'pvp' ? 'P2 kiểm soát' : 'AI kiểm soát') : 'Chưa ai chiếm';
+      badge.className = `bf-owner-badge ${bf.owner === 'player' ? 'player' : bf.owner === 'ai' ? 'ai' : ''}`;
+    }
+
+    const cta = document.getElementById(`bf_cta_${idx}`);
+    if (cta) {
+      const myLane = handOwnerKey === 'player' ? bf.playerUnits : bf.aiUnits;
+      const showCta = Boolean(STATE.selectedUnitUid && !myLane.some(u => u.uid === STATE.selectedUnitUid));
+      cta.classList.toggle('hidden', !showCta);
+    }
+
+    renderUnitRow(`bf_ai_${idx}`, bf.aiUnits, 'ai', true, handOwnerKey === 'ai' ? usable.units : null, prevRects, activeUids);
+    renderUnitRow(`bf_pl_${idx}`, bf.playerUnits, 'player', true, handOwnerKey === 'player' ? usable.units : null, prevRects, activeUids);
   });
 
-  // Hand (renders active human player's hand in PvP mode!)
+  // Reconcile Bases
+  renderUnitRow('aiBaseUnits', STATE.ai.base, 'ai', false, handOwnerKey === 'ai' ? usable.units : null, prevRects, activeUids);
+  renderUnitRow('playerBaseUnits', STATE.player.base, 'player', false, handOwnerKey === 'player' ? usable.units : null, prevRects, activeUids);
+
+  // Reconcile Hand by uid
   const handEl = document.getElementById('playerHand');
-  handEl.innerHTML = '';
-  const handOwnerKey = getActiveHumanKey();
   const handOwner = STATE[handOwnerKey];
-  const readyRunes = getReadyRuneCount(handOwner);
   const totalHand = handOwner.hand.length;
+  const handDomList = [];
+
   handOwner.hand.forEach((c, i) => {
-    const canPlay = isHumanTurn() && STATE.phase === 'ACTION' && c.cost <= readyRunes;
-    const el = document.createElement('div');
-    el.className = `card card-enter ${canPlay ? 'playable' : ''}`;
+    activeUids.add(c.uid);
+    const { el, isNew } = getOrCreateCardEl(c.uid, prevRects);
+    const uInfo = usable.hand[c.uid] || { usable: false, glow: 'dim', reasonCode: 'NOT_YOUR_TURN', reasonText: 'Chưa dùng được lúc này.' };
+    const glowCls = uInfo.glow === 'green' ? 'glow-green' : uInfo.glow === 'gold' ? 'glow-gold' : 'glow-dim';
+    el.className = `card ${isNew && !STATE.reduceMotion ? 'card-enter' : ''} ${glowCls}`;
     el.dataset.cardId = c.id;
+
     const mid = (totalHand - 1) / 2;
     const angle = (i - mid) * 2.2;
     const lift = Math.abs(i - mid) * 2.5;
-    el.style.transform = `rotate(${angle}deg) translateY(${lift}px)`;
-    el.innerHTML = `
-      <img class="card-art" src="${c.imageUrl}" alt="${c.name}" />
-      ${c.haste ? '<div class="card-overlay-top"><span class="rb-badge-kw">Tăng Tốc</span></div>' : ''}
-      <div class="card-overlay-bottom">
-        <div class="card-name">${c.name}</div>
-      </div>
-    `;
-    attachTooltip(el, c);
-    el.addEventListener('click', () => onHandCardClick(c.uid));
-    handEl.appendChild(el);
+    const baseTf = `rotate(${angle}deg) translateY(${lift}px)`;
+    el.dataset.baseTransform = baseTf;
+    el.style.transform = baseTf;
+
+    if (el.dataset.renderedKind !== 'hand') {
+      el.dataset.renderedKind = 'hand';
+      el.innerHTML = `
+        <img class="card-art" src="${c.imageUrl}" alt="${c.name}" />
+        ${c.accelerateCost ? '<div class="card-overlay-top"><span class="rb-badge-kw">Accelerate</span></div>' : ''}
+        <div class="card-overlay-bottom">
+          <div class="card-name">${c.name}</div>
+        </div>
+      `;
+      el.onclick = () => onHandCardClick(c.uid);
+    }
+    attachTooltip(el, c, uInfo);
+    handDomList.push(el);
   });
+  reconcileContainer(handEl, handDomList);
+
+  pruneUnusedCardCache(activeUids);
+
+  // LAST -> INVERT -> PLAY: chạy hiệu ứng FLIP cho các lá vừa đổi vị trí!
+  playFlipTransitions(prevRects);
 
   if (STATE.tutorial.active) updateTutorialUI();
   if (STATE.mode === 'online' && isHumanTurn()) broadcastOnlineState();
 }
 
-function attachTooltip(el, card) {
-  el.addEventListener('mouseenter', () => {
+function reconcileRunes(containerId, runes, prevRects, activeUids) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const list = [];
+  runes.forEach(r => {
+    activeUids.add(r.uid);
+    const { el, isNew } = getOrCreateCardEl(r.uid, prevRects);
+    el.className = `rune-chip ${r.exhausted ? 'exhausted' : ''} ${isNew && !STATE.reduceMotion ? 'card-enter' : ''}`;
+    el.dataset.baseTransform = '';
+    el.title = DOMAINS[r.domain].name;
+    if (el.dataset.renderedKind !== 'rune') {
+      el.dataset.renderedKind = 'rune';
+      el.innerHTML = `<img src="${DOMAINS[r.domain].imageUrl}" alt="${DOMAINS[r.domain].name}" />`;
+    }
+    list.push(el);
+  });
+  reconcileContainer(container, list);
+}
+
+function attachTooltip(el, card, uInfo = null) {
+  el.onmouseenter = () => {
     const tt = document.getElementById('cardTooltip');
     if (!tt || !card) return;
     const energyHtml = card.cost != null ? `<span class="rb-badge-energy">${RB_ICONS.energy} ${card.cost} Năng Lượng</span>` : '';
     const mightHtml = card.might ? `<span class="rb-badge-might">${RB_ICONS.might} ${card.might} Sức Mạnh</span>` : '';
+    const unusableHtml = (uInfo && !uInfo.usable && uInfo.reasonText)
+      ? `<div class="tt-unusable"><span>🚫 ${uInfo.reasonText}</span><button class="log-why-btn" id="ttWhyBtn">Vì sao?</button></div>`
+      : '';
     tt.innerHTML = `
       <img src="${card.imageUrl}" alt="${card.name}" />
       <div class="tt-info">
         <div class="tt-title-vi">${card.name}</div>
         <div class="tt-title-en">${card.enName || ''}</div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;">${energyHtml}${mightHtml}</div>
+        ${unusableHtml}
         <div class="tt-desc-vi">${card.desc || card.effectText || ''}</div>
         ${card.enText ? `<div class="tt-desc-en">Nguyên bản: ${formatRiftText(card.enText)}</div>` : ''}
       </div>
     `;
+    const whyBtn = tt.querySelector('#ttWhyBtn');
+    if (whyBtn) {
+      whyBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openWhyModal({
+          code: uInfo.reasonCode,
+          happened: `Chưa thể dùng lá "${card.name}" lúc này.`,
+          example: uInfo.reasonText
+        });
+      });
+    }
     tt.classList.remove('hidden');
-  });
-  el.addEventListener('mouseleave', () => {
+  };
+  el.onmouseleave = () => {
     const tt = document.getElementById('cardTooltip');
     if (tt) tt.classList.add('hidden');
-  });
+  };
 }
 
-function renderLegendSlot(elId, legend) {
+function renderLegendSlot(elId, legend, uInfo = null) {
   const slot = document.getElementById(elId);
   slot.innerHTML = `<div class="card mini"><img class="card-art" src="${legend.imageUrl}" /><div class="card-overlay-bottom"><div class="card-name">${legend.name}</div></div></div>`;
-  attachTooltip(slot.querySelector('.card'), legend);
+  attachTooltip(slot.querySelector('.card'), legend, uInfo);
 }
 
-function renderChampSlot(elId, champ, isPlayer) {
+function renderChampSlot(elId, champ, isPlayer, uInfo = null) {
   const slot = document.getElementById(elId);
   if (!champ || !champ.inZone) {
     slot.innerHTML = '<span style="font-size:0.65rem;color:#8da2c0;">Đã ra sân</span>';
     return;
   }
-  const canPlay = isPlayer && STATE.activePlayer === 'player' && STATE.phase === 'ACTION' && getReadyRuneCount(STATE.player) >= champ.cost;
+  const glowCls = uInfo ? (uInfo.usable ? 'glow-green' : 'glow-dim') : '';
   slot.innerHTML = `
-    <div class="card mini ${canPlay ? 'playable' : ''}">
+    <div class="card mini ${glowCls}">
       <img class="card-art" src="${champ.imageUrl}" />
       <div class="card-overlay-bottom">
         <div class="card-name">${champ.name}</div>
@@ -1789,36 +2016,49 @@ function renderChampSlot(elId, champ, isPlayer) {
     </div>
   `;
   const cardEl = slot.querySelector('.card');
-  attachTooltip(cardEl, champ);
+  attachTooltip(cardEl, champ, uInfo);
   if (isPlayer) cardEl.addEventListener('click', onPlayChampionClick);
 }
 
-function renderUnitRow(elId, units, owner, keepLabel = false) {
+function renderUnitRow(elId, units, owner, keepLabel = false, unitsUsability = null, prevRects = new Map(), activeUids = new Set()) {
   const row = document.getElementById(elId);
-  if (!keepLabel) row.innerHTML = '';
+  if (!row) return;
+  const domList = [];
   units.forEach(u => {
-    const el = document.createElement('div');
+    activeUids.add(u.uid);
+    const { el, isNew } = getOrCreateCardEl(u.uid, prevRects);
     const isSelected = STATE.selectedUnitUid === u.uid;
     const isTargetable = STATE.pendingCardTarget && (
       (STATE.pendingCardTarget.type === 'dmg' && owner === 'ai') ||
       (STATE.pendingCardTarget.type === 'gear' && owner === 'player')
     );
-    el.className = `card mini ${u.exhausted ? 'exhausted' : ''} ${isSelected || isTargetable ? 'selected' : ''}`;
-    el.innerHTML = `
-      ${u.damage > 0 ? `<div class="unit-dmg-badge">-${u.damage}</div>` : ''}
-      <img class="card-art" src="${u.imageUrl}" />
-      <div class="card-overlay-bottom">
-        <div class="card-name">${u.name}</div>
-        <div class="card-stats">
-          <span class="rb-badge-might">${RB_ICONS.might}${u.might}</span>
-          <span class="stat-status ${u.exhausted ? 'tired' : 'ready'}">${u.exhausted ? 'Xoay 90°' : 'Sẵn sàng'}</span>
+    const uInfo = unitsUsability ? unitsUsability[u.uid] : null;
+    const glowCls = uInfo ? (uInfo.usable ? 'glow-green' : '') : '';
+    el.className = `card mini ${u.exhausted ? 'exhausted' : ''} ${glowCls} ${isSelected || isTargetable ? 'selected' : ''} ${isNew && !STATE.reduceMotion ? 'card-enter' : ''}`;
+    el.dataset.baseTransform = '';
+    el.style.transform = '';
+
+    const dmgKey = `${u.might}_${u.damage || 0}_${u.exhausted ? 1 : 0}`;
+    if (el.dataset.renderedKind !== 'unit' || el.dataset.unitState !== dmgKey) {
+      el.dataset.renderedKind = 'unit';
+      el.dataset.unitState = dmgKey;
+      el.innerHTML = `
+        ${u.damage > 0 ? `<div class="unit-dmg-badge">-${u.damage}</div>` : ''}
+        <img class="card-art" src="${u.imageUrl}" />
+        <div class="card-overlay-bottom">
+          <div class="card-name">${u.name}</div>
+          <div class="card-stats">
+            <span class="rb-badge-might">${RB_ICONS.might}${u.might}</span>
+            <span class="stat-status ${u.exhausted ? 'tired' : 'ready'}">${u.exhausted ? 'Xoay 90°' : 'Sẵn sàng'}</span>
+          </div>
         </div>
-      </div>
-    `;
-    attachTooltip(el, u);
-    el.addEventListener('click', () => onUnitClick(owner, u.uid));
-    row.appendChild(el);
+      `;
+    }
+    el.onclick = () => onUnitClick(owner, u.uid);
+    attachTooltip(el, u, uInfo);
+    domList.push(el);
   });
+  reconcileContainer(row, domList, keepLabel ? '.bf-lane-label' : null);
 }
 
 // --- DECK BUILDER (ALL 1,408 REAL CARDS FROM data/cards.json) ---

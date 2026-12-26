@@ -28,6 +28,11 @@
     </div>
 
     <div class="hud-right">
+      <select class="hud-select" id="reactionModeSelect" title="Công tắc hỏi Phản Ứng (Reaction Prompt)">
+        <option value="auto" selected>⚡ Hỏi phản ứng: Tự động</option>
+        <option value="always">⚡ Hỏi phản ứng: Luôn hỏi</option>
+        <option value="off">⚡ Hỏi phản ứng: Tắt</option>
+      </select>
       <select class="hud-select" id="aiSpeedSelect" title="Tốc độ lượt của máy AI">
         <option value="step" selected>🤖 Máy: Từng bước</option>
         <option value="slow">🤖 Máy: Chậm (2.5s)</option>
@@ -36,6 +41,7 @@
       <button class="hud-btn btn-hint" id="btnSmartHint" title="Chỉ cho bạn nước đi tốt nhất tiếp theo">✨ Gợi Ý</button>
       <button class="hud-btn" id="btnRewind" title="Hoàn tác nước đi vừa rồi">↩ Hoàn Tác</button>
       <button class="hud-btn active" id="btnSound" title="Bật/Tắt hiệu ứng âm thanh">🔊</button>
+      <button class="hud-btn" id="btnReduceMotion" title="Giảm hiệu ứng chuyển động">✨ Hiệu ứng: Bật</button>
       <button class="hud-btn btn-tut" id="btnStartTutorial">🎓 Tutorial</button>
       <button class="hud-btn" id="btnGuide">📖 Luật</button>
       <button class="hud-btn" id="btnToggleLog">📜 Nhật Ký</button>
@@ -511,6 +517,20 @@
           <div class="why-label">💡 Ví dụ với đúng lá bài &amp; con số vừa rồi</div>
           <p id="whyExample"></p>
         </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: REACTION PROMPT (HỎI PHẢN ỨNG KHI ĐỐI THỦ DÙNG BÀI) -->
+  <div class="modal-backdrop hidden" id="reactionPromptModal">
+    <div class="modal modal-sm" style="text-align:center;">
+      <div class="modal-header" style="justify-content:center;">
+        <h2>⚡ Phản Ứng Ngay Lúc Này?</h2>
+      </div>
+      <div class="modal-body" style="display:flex; flex-direction:column; gap:10px;">
+        <p id="rpDesc" style="font-size:0.86rem; color:#c8d6e5;"></p>
+        <div id="rpButtons" style="display:flex; flex-direction:column; gap:8px;"></div>
+        <button class="btn btn-outline" id="btnRpPass">Bỏ Qua (Pass)</button>
       </div>
     </div>
   </div>

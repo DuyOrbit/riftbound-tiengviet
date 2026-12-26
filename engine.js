@@ -301,6 +301,142 @@
     };
   }
 
+  function getCardSpeed(card) {
+    const txt = (card.enText || '') + ' ' + (card.desc || '');
+    if (/\[Reaction\]/i.test(txt) || /\[Hidden\]/i.test(txt)) return 'REACTION';
+    if (/\[Action\]/i.test(txt)) return 'ACTION';
+    if (card.reaction) return 'REACTION';
+    return 'NORMAL';
+  }
+
+  function hasValidTarget(state, who, card, context) {
+    const opp = getOpponent(who);
+    const eff = card.effect || '';
+    if (eff === 'dmg_2' || eff === 'dmg_3') {
+      const oppUnits = state[opp].base.length + state.battlefields.reduce((s, bf) => s + getLane(bf, opp).length, 0);
+      if (oppUnits === 0) return { ok: false, reasonCode: 'NO_VALID_TARGET', reasonText: 'Chưa có đơn vị địch nào trên sân để chọn làm mục tiêu.' };
+    }
+    if (eff === 'gear_plus_2') {
+      const myUnits = state[who].base.length + state.battlefields.reduce((s, bf) => s + getLane(bf, who).length, 0);
+      if (myUnits === 0) return { ok: false, reasonCode: 'NO_VALID_TARGET', reasonText: 'Bạn cần có ít nhất 1 đơn vị trên sân để gắn Trang Bị.' };
+    }
+    if ((eff === 'combat_buff_2' || eff === 'combat_buff_3') && context === 'MAIN_OPEN') {
+      return { ok: false, reasonCode: 'WRONG_TIMING_SHOWDOWN', reasonText: 'Lá này dùng để cộng Sức Mạnh trong Giao Tranh (Showdown).' };
+    }
+    return { ok: true };
+  }
+
+  // Hàm trung tâm: getUsableActions(state, who, context)
+  // context: 'MAIN_OPEN' | 'SHOWDOWN_OPEN' | 'CHAIN_RESPONSE'
+  // Trả về trạng thái phát sáng (green / gold / dim) và lý do cụ thể cho mọi lá trên tay, Tướng, Legend và Quân trên sân.
+  function getUsableActions(state, who, context = 'MAIN_OPEN') {
+    const p = state[who];
+    const isMyActionTurn = state.activePlayer === who && state.phase === 'ACTION';
+    const result = {
+      context,
+      hand: {},
+      champion: { usable: false, glow: 'dim', reasonCode: 'CHAMP_NOT_IN_ZONE', reasonText: 'Tướng Chủ Lực đã ra sân.' },
+      legend: { usable: false, glow: 'dim', reasonCode: 'LEGEND_PASSIVE', reasonText: 'Huyền Thoại (Legend) là hiệu ứng bị động.' },
+      units: {},
+      hasAnyReaction: false
+    };
+
+    // 1. Bài trên tay
+    p.hand.forEach(card => {
+      const speed = getCardSpeed(card);
+      // Kiểm tra thời điểm (Timing theo Core Rules)
+      if (context === 'CHAIN_RESPONSE') {
+        if (speed !== 'REACTION') {
+          result.hand[card.uid] = { usable: false, glow: 'dim', reasonCode: 'WRONG_TIMING_CHAIN', reasonText: 'Trong Chuỗi Phản Ứng (Closed State), chỉ lá có [Reaction] hoặc [Hidden] mới dùng được!' };
+          return;
+        }
+      } else if (context === 'SHOWDOWN_OPEN') {
+        if (speed !== 'REACTION' && speed !== 'ACTION') {
+          result.hand[card.uid] = { usable: false, glow: 'dim', reasonCode: 'WRONG_TIMING_SHOWDOWN', reasonText: 'Trong Giao Tranh (Showdown), chỉ lá [Action] hoặc [Reaction] mới dùng được!' };
+          return;
+        }
+      } else {
+        if (!isMyActionTurn) {
+          result.hand[card.uid] = { usable: false, glow: 'dim', reasonCode: 'NOT_YOUR_TURN', reasonText: 'Chưa đến Giai đoạn Hành Động (Action) của bạn.' };
+          return;
+        }
+      }
+
+      // Kiểm tra chi phí Energy & Power
+      const pay = canPayCost(p, card.cost, card.powerCost || {});
+      if (!pay.ok) {
+        result.hand[card.uid] = pay.missing === 'POWER'
+          ? { usable: false, glow: 'dim', reasonCode: 'POWER_RECYCLE', reasonText: `Thiếu Power hệ ${pay.domain.toUpperCase()} (cần ${pay.need}, đang có ${pay.have} Cổ Ngữ hệ này).` }
+          : { usable: false, glow: 'dim', reasonCode: 'NOT_ENOUGH_ENERGY', reasonText: `Thiếu Energy (cần ${pay.need}, đang có ${pay.have} Cổ Ngữ sẵn sàng).` };
+        return;
+      }
+
+      // Kiểm tra mục tiêu hợp lệ
+      const tgt = hasValidTarget(state, who, card, context);
+      if (!tgt.ok) {
+        result.hand[card.uid] = { usable: false, glow: 'dim', reasonCode: tgt.reasonCode, reasonText: tgt.reasonText };
+        return;
+      }
+
+      const isReactGlow = context === 'CHAIN_RESPONSE' || context === 'SHOWDOWN_OPEN';
+      if (isReactGlow) result.hasAnyReaction = true;
+      result.hand[card.uid] = {
+        usable: true,
+        glow: isReactGlow ? 'gold' : 'green',
+        reasonCode: isReactGlow ? 'REACTION_READY' : 'USABLE_NOW',
+        reasonText: isReactGlow ? 'Có thể Phản Ứng ngay lúc này!' : 'Đủ tài nguyên — dùng được ngay!'
+      };
+    });
+
+    // 2. Tướng Chủ Lực (Chosen Champion)
+    if (p.champion && p.champion.inZone) {
+      if (context !== 'MAIN_OPEN' || !isMyActionTurn) {
+        result.champion = { usable: false, glow: 'dim', reasonCode: 'NOT_YOUR_TURN', reasonText: 'Chỉ triệu hồi Tướng Chủ Lực trong Giai đoạn Hành Động của bạn.' };
+      } else {
+        const pay = canPayCost(p, p.champion.cost, p.champion.powerCost || {});
+        if (!pay.ok) {
+          result.champion = pay.missing === 'POWER'
+            ? { usable: false, glow: 'dim', reasonCode: 'POWER_RECYCLE', reasonText: `Thiếu Power hệ ${pay.domain.toUpperCase()} (cần ${pay.need}, có ${pay.have}).` }
+            : { usable: false, glow: 'dim', reasonCode: 'NOT_ENOUGH_ENERGY', reasonText: `Thiếu Energy (cần ${pay.need}, có ${pay.have} Cổ Ngữ sẵn sàng).` };
+        } else {
+          result.champion = { usable: true, glow: 'green', reasonCode: 'PLAY_CHAMPION', reasonText: 'Đủ Energy & Power — triệu hồi Tướng Chủ Lực ngay!' };
+        }
+      }
+    }
+
+    // 3. Quân trên sân (Base + Battlefields)
+    const evalUnit = (u, zone, bfIdx) => {
+      if (context !== 'MAIN_OPEN' || !isMyActionTurn) {
+        result.units[u.uid] = { usable: false, glow: 'dim', canMoveToBfs: [], canMoveToBase: false, reasonCode: 'NOT_YOUR_TURN', reasonText: 'Chỉ di chuyển quân trong Giai đoạn Hành Động của bạn.' };
+        return;
+      }
+      if (u.exhausted) {
+        result.units[u.uid] = { usable: false, glow: 'dim', canMoveToBfs: [], canMoveToBase: false, reasonCode: 'UNIT_EXHAUSTED', reasonText: 'Quân đang xoay ngang 90° (Kiệt Sức), đầu lượt sau mới Sẵn Sàng.' };
+        return;
+      }
+      const canMoveToBfs = [];
+      state.battlefields.forEach((bf, i) => {
+        if (zone === 'base' || (zone === 'battlefield' && i !== bfIdx && hasGanking(u))) {
+          canMoveToBfs.push(i);
+        }
+      });
+      const canMoveToBase = zone === 'battlefield';
+      result.units[u.uid] = {
+        usable: canMoveToBfs.length > 0 || canMoveToBase,
+        glow: 'green',
+        canMoveToBfs,
+        canMoveToBase,
+        reasonCode: 'MOVE_TO_BF',
+        reasonText: zone === 'base' ? 'Sẵn sàng di chuyển ra Chiến Trường!' : (hasGanking(u) ? 'Có [Ganking] — đi sang Chiến Trường khác hoặc về Căn Cứ!' : 'Sẵn sàng rút về Căn Cứ.')
+      };
+    };
+
+    p.base.forEach(u => evalUnit(u, 'base', -1));
+    state.battlefields.forEach((bf, idx) => getLane(bf, who).forEach(u => evalUnit(u, 'battlefield', idx)));
+
+    return result;
+  }
+
   // Showdown phản ứng lần lượt trong PvP chung máy (không hiện bài cả 2 cùng lúc!)
   function getShowdownReactionOwners(mode, activeHumanKey, showdownReactionTurn) {
     if (mode === 'pvp') return [showdownReactionTurn || 'player'];
@@ -326,6 +462,8 @@
     mergePowerCosts,
     getUnitTotalCost,
     playUnit,
+    getCardSpeed,
+    getUsableActions,
     drawCardWithBurnOut,
     getShowdownReactionOwners
   };
