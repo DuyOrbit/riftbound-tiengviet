@@ -55,6 +55,41 @@
   </div>
   <div class="vfx-layer" id="vfxLayer"></div>
 
+  <!-- SVG TARGETING ARROW LAYER (CHO LƯỢT CỦA MÁY) -->
+  <svg class="ai-arrow-svg hidden" id="aiArrowSvg" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <marker id="aiArrowHead" markerWidth="10" markerHeight="7" refX="8" refY="3.5" orient="auto">
+        <polygon points="0 0, 10 3.5, 0 7" fill="#e84057" />
+      </marker>
+    </defs>
+    <path id="aiArrowPath" d="" fill="none" stroke="#e84057" stroke-width="4" stroke-dasharray="10 6" marker-end="url(#aiArrowHead)" />
+  </svg>
+
+  <!-- CHAMPION SUMMON CUTSCENE (1 GIÂY, BẤM ĐỂ BỎ QUA) -->
+  <div class="champ-cutscene hidden" id="champCutscene" title="Nhấn bất kỳ đâu để bỏ qua">
+    <div class="champ-cutscene-inner">
+      <img id="champCutsceneImg" src="" alt="" />
+      <div class="champ-cutscene-title" id="champCutsceneTitle">TƯỚNG CHỦ LỰC XUẤT TRẬN!</div>
+      <div class="champ-cutscene-sub">Nhấn để bỏ qua</div>
+    </div>
+  </div>
+
+  <!-- MODAL: TUTORIAL 5-LESSON PICKER -->
+  <div class="modal-backdrop hidden" id="tutPickerModal">
+    <div class="modal modal-md">
+      <div class="modal-header">
+        <h2>🎓 Chọn Bài Tutorial (5 Kịch Bản Cố Định)</h2>
+        <button class="btn-close" id="btnCloseTutPicker">✕</button>
+      </div>
+      <div class="modal-body">
+        <p style="font-size:0.85rem; color:#9aaec9; margin-bottom:12px;">
+          Mỗi bài có tình huống cố định (không ngẫu nhiên), tắt hiệu ứng chiến trường &amp; mulligan để bạn nắm chắc từng luật một. Tiến độ được lưu tự động!
+        </p>
+        <div class="tut-lesson-list" id="tutLessonList"></div>
+      </div>
+    </div>
+  </div>
+
   <!-- TUTORIAL / COACH FLOATING BAR -->
   <div class="tutorial-banner hidden" id="tutorialBanner">
     <div class="tut-step-badge" id="tutStepBadge">BƯỚC 1/7</div>
@@ -555,6 +590,7 @@
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="cards.js"></script>
   <script src="engine.js"></script>
+  <script src="tutorial.js"></script>
   <script src="online.js"></script>
   <script src="game.js"></script>
 </body>

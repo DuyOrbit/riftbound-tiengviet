@@ -23,9 +23,13 @@ const STATE = {
   ai: null,
   history: [], // For Rewind (Hoàn Tác)
   soundEnabled: true,
+  animating: false,
   reduceMotion: window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches,
   tutorial: {
     active: false,
+    lessonId: 1,
+    stepIdx: 0,
+    showingExplain: false,
     step: 0
   }
 };
@@ -182,6 +186,9 @@ function askAccelerateChoice(card) {
     const modal = document.getElementById('accelModal');
     const btnYes = document.getElementById('btnAccelYes');
     const btnNo = document.getElementById('btnAccelNo');
+    const forceAccel = STATE.tutorial.active && (STATE.tutorial.step === 2 || STATE.tutorial.step === 5);
+    btnNo.disabled = forceAccel;
+    btnNo.title = forceAccel ? 'Trong Tutorial, hãy chọn Trả thêm Accelerate để thực hành di chuyển ngay!' : '';
     modal.classList.remove('hidden');
 
     const cleanup = (val) => {
@@ -194,6 +201,173 @@ function askAccelerateChoice(card) {
     const onNo = () => cleanup(false);
     btnYes.addEventListener('click', onYes);
     btnNo.addEventListener('click', onNo);
+  });
+}
+
+// --- PHẦN 3: KÉO THẢ LÁ BÀI (DRAG & DROP) ---
+const DRAG_STATE = {
+  kind: null, // 'hand' | 'unit'
+  uid: null,
+  cardId: null
+};
+
+function clearDropHighlights() {
+  document.querySelectorAll('.drop-valid, .drop-hover').forEach(el => {
+    el.classList.remove('drop-valid', 'drop-hover');
+  });
+}
+
+function initDropZones() {
+  const baseMat = document.getElementById('playerBaseMat');
+  if (baseMat && !baseMat.dataset.dropBound) {
+    baseMat.dataset.dropBound = '1';
+    baseMat.addEventListener('dragover', (e) => {
+      if (DRAG_STATE.kind === 'hand' || DRAG_STATE.kind === 'unit') {
+        e.preventDefault();
+        baseMat.classList.add('drop-hover');
+      }
+    });
+    baseMat.addEventListener('dragleave', () => baseMat.classList.remove('drop-hover'));
+    baseMat.addEventListener('drop', (e) => {
+      e.preventDefault();
+      clearDropHighlights();
+      if (DRAG_STATE.kind === 'hand' && DRAG_STATE.uid) {
+        onHandCardClick(DRAG_STATE.uid);
+      } else if (DRAG_STATE.kind === 'unit' && DRAG_STATE.uid) {
+        const actor = getActiveHumanKey();
+        const res = RiftEngine.moveUnitToBase(STATE, actor, DRAG_STATE.uid);
+        if (res.moved) {
+          addLog(`↩️ Đưa ${res.unit.name} quay về Căn Cứ (xoay ngang 90°).`, actor === 'player' ? 'log-player' : 'log-ai');
+          playSfx('move');
+          render();
+        }
+      }
+      DRAG_STATE.kind = null;
+      DRAG_STATE.uid = null;
+    });
+  }
+}
+
+function bindBattlefieldDrop(bfEl, bfIndex) {
+  bfEl.addEventListener('dragover', (e) => {
+    if (DRAG_STATE.kind === 'unit') {
+      e.preventDefault();
+      bfEl.classList.add('drop-hover');
+    }
+  });
+  bfEl.addEventListener('dragleave', () => bfEl.classList.remove('drop-hover'));
+  bfEl.addEventListener('drop', (e) => {
+    e.preventDefault();
+    clearDropHighlights();
+    if (DRAG_STATE.kind === 'unit' && DRAG_STATE.uid) {
+      STATE.selectedUnitUid = DRAG_STATE.uid;
+      onBattlefieldClick(bfIndex);
+    }
+    DRAG_STATE.kind = null;
+    DRAG_STATE.uid = null;
+  });
+}
+
+// --- BƯỚC 2 & 3: HÀNG ĐỢI HIỆU ỨNG, GHOST FLY, AI ARROW, CHAMPION CUTSCENE ---
+async function runLockedAnim(fn) {
+  if (STATE.animating) return;
+  STATE.animating = true;
+  try {
+    await fn();
+  } finally {
+    STATE.animating = false;
+  }
+}
+
+function flyGhostCard(imgUrl, fromElOrSel, toElOrSel, durationMs = 450, grayscale = false) {
+  return new Promise(resolve => {
+    if (STATE.reduceMotion || !imgUrl) { resolve(); return; }
+    const fromEl = typeof fromElOrSel === 'string' ? document.querySelector(fromElOrSel) : fromElOrSel;
+    const toEl = typeof toElOrSel === 'string' ? document.querySelector(toElOrSel) : toElOrSel;
+    if (!fromEl || !toEl) { resolve(); return; }
+
+    const fr = fromEl.getBoundingClientRect();
+    const tr = toEl.getBoundingClientRect();
+    const ghost = document.createElement('div');
+    ghost.className = 'vfx-ghost';
+    ghost.style.left = `${fr.left}px`;
+    ghost.style.top = `${fr.top}px`;
+    if (grayscale) ghost.style.filter = 'grayscale(1)';
+    ghost.innerHTML = `<img src="${imgUrl}" alt="" />`;
+    document.body.appendChild(ghost);
+
+    void ghost.offsetWidth;
+    const dx = tr.left - fr.left;
+    const dy = tr.top - fr.top;
+    ghost.style.transition = `transform ${durationMs}ms cubic-bezier(0.22, 1, 0.36, 1), opacity ${durationMs}ms ease`;
+    ghost.style.transform = `translate3d(${dx}px, ${dy}px, 0) scale(0.45)`;
+    ghost.style.opacity = '0.15';
+
+    setTimeout(() => {
+      ghost.remove();
+      resolve();
+    }, durationMs + 30);
+  });
+}
+
+function flashBattlefield(bfIndex) {
+  if (STATE.reduceMotion) return;
+  const el = document.querySelector(`#battlefieldsRow .battlefield-card:nth-child(${bfIndex + 1})`);
+  if (!el) return;
+  el.classList.remove('anim-bf-flash');
+  void el.offsetWidth;
+  el.classList.add('anim-bf-flash');
+}
+
+function showAiArrow(fromElOrSel, toElOrSel) {
+  if (STATE.reduceMotion) return;
+  const fromEl = typeof fromElOrSel === 'string' ? document.querySelector(fromElOrSel) : fromElOrSel;
+  const toEl = typeof toElOrSel === 'string' ? document.querySelector(toElOrSel) : toElOrSel;
+  const svg = document.getElementById('aiArrowSvg');
+  const path = document.getElementById('aiArrowPath');
+  if (!fromEl || !toEl || !svg || !path) return;
+
+  const fr = fromEl.getBoundingClientRect();
+  const tr = toEl.getBoundingClientRect();
+  const x1 = fr.left + fr.width / 2;
+  const y1 = fr.top + fr.height / 2;
+  const x2 = tr.left + tr.width / 2;
+  const y2 = tr.top + tr.height / 2;
+  const cx = (x1 + x2) / 2 + 40;
+  const cy = (y1 + y2) / 2 - 20;
+
+  path.setAttribute('d', `M ${x1} ${y1} Q ${cx} ${cy} ${x2} ${y2}`);
+  svg.classList.remove('hidden');
+}
+
+function hideAiArrow() {
+  const svg = document.getElementById('aiArrowSvg');
+  if (svg) svg.classList.add('hidden');
+}
+
+function showChampionCutscene(champ) {
+  return new Promise(resolve => {
+    if (STATE.reduceMotion || !champ) { resolve(); return; }
+    const overlay = document.getElementById('champCutscene');
+    const img = document.getElementById('champCutsceneImg');
+    const title = document.getElementById('champCutsceneTitle');
+    if (!overlay || !img) { resolve(); return; }
+
+    img.src = champ.imageUrl;
+    title.textContent = `👑 ${champ.name.toUpperCase()} XUẤT TRẬN!`;
+    overlay.classList.remove('hidden');
+
+    let done = false;
+    const finish = () => {
+      if (done) return;
+      done = true;
+      overlay.removeEventListener('click', finish);
+      clearTimeout(t);
+      overlay.classList.add('hidden');
+      resolve();
+    };
+    overlay.addEventListener('click', finish);
+    const t = setTimeout(finish, 1000);
   });
 }
 
@@ -507,17 +681,19 @@ function drawCards(who, count) {
   }
 }
 
-// Khóa toàn bộ thao tác không thuộc bước đang dạy trong Tutorial
+// Khóa toàn bộ thao tác không thuộc bước đang dạy trong Tutorial 5 bài
 function isTutorialActionAllowed(action, payload) {
   if (!STATE.tutorial.active) return true;
-  const s = STATE.tutorial.step;
-  if (s === 1) return action === 'tutNext';
-  if (s === 2) return action === 'handCard' && payload === 'ogn-010-298';
-  if (s === 3) return (action === 'selectUnit') || (action === 'clickBf' && payload === 0);
-  if (s === 4) return action === 'endTurn';
-  if (s === 5) return action === 'playChamp';
-  if (s === 6) return (action === 'selectUnit') || (action === 'clickBf' && payload === 1) || action === 'sdReaction' || action === 'sdResolve';
-  if (s === 7) return action === 'tutNext';
+  if (STATE.tutorial.showingExplain) return false;
+  const step = getCurrentTutorialStep();
+  if (!step) return true;
+  const ex = step.expect;
+  if (ex.action === 'handCard') return action === 'handCard' && payload === ex.cardId;
+  if (ex.action === 'clickBf') return action === 'selectUnit' || (action === 'clickBf' && payload === ex.bfIndex);
+  if (ex.action === 'endTurn') return action === 'endTurn';
+  if (ex.action === 'playChampAccel') return action === 'playChamp';
+  if (ex.action === 'sdResolve' || ex.action === 'sdResolveWithCleave') return action === 'sdReaction' || action === 'sdResolve';
+  if (ex.action === 'sdResolveWin8') return action === 'selectUnit' || (action === 'clickBf' && payload === 1) || action === 'sdResolve';
   return true;
 }
 
@@ -551,58 +727,180 @@ function setPhase(phase) {
   });
 }
 
-// --- TUTORIAL CONTROLLER ---
-function startTutorial() {
+// --- 5-LESSON TUTORIAL CONTROLLER ---
+function openTutorialPicker() {
+  const modal = document.getElementById('tutPickerModal');
+  const list = document.getElementById('tutLessonList');
+  const prog = RiftTutorial.loadProgress();
+  list.innerHTML = '';
+  RiftTutorial.LESSONS.forEach(lesson => {
+    const done = Boolean(prog[lesson.id]);
+    const div = document.createElement('div');
+    div.className = `tut-lesson-item ${done ? 'done' : ''}`;
+    div.innerHTML = `
+      <div>
+        <h4>${done ? '✅ ' : ''}${lesson.title}</h4>
+        <p>${lesson.summary}</p>
+      </div>
+      <button class="btn ${done ? 'btn-outline' : 'btn-gold'} btn-sm">${done ? 'Chơi lại' : 'Bắt đầu ➔'}</button>
+    `;
+    div.addEventListener('click', () => {
+      modal.classList.add('hidden');
+      startTutorialLesson(lesson.id);
+    });
+    list.appendChild(div);
+  });
+  modal.classList.remove('hidden');
+}
+
+function getCardTemplate(deckId, cardId) {
+  const d = STARTER_DECKS.find(x => x.id === deckId) || STARTER_DECKS[0];
+  if (d.champion.id === cardId) return { ...d.champion };
+  return { ...(d.cards.find(c => c.id === cardId) || d.cards[0]) };
+}
+
+function startTutorialLesson(lessonId) {
   const jinxDeck = STARTER_DECKS.find(d => d.id === 'jinx');
   const leeDeck = STARTER_DECKS.find(d => d.id === 'leesin');
 
+  STATE.mode = 'tutorial';
+  STATE.winPoints = 8;
   STATE.turn = 1;
   STATE.activePlayer = 'player';
+  STATE.phase = 'ACTION';
   STATE.gameOver = false;
   STATE.selectedUnitUid = null;
   STATE.pendingCardTarget = null;
   STATE.showdown = null;
   STATE.history = [];
-  STATE.tutorial = { active: true, step: 1 };
+  STATE.tutorial = { active: true, lessonId, stepIdx: 0, showingExplain: false, step: 0 };
 
   STATE.player = createPlayerState(jinxDeck);
   STATE.ai = createPlayerState(leeDeck);
+  STATE.player.hand = [];
+  STATE.player.runes = [];
+  STATE.player.base = [];
+  STATE.ai.hand = [];
+  STATE.ai.runes = [];
+  STATE.ai.base = [];
 
-  // Give player 1 starter Fury rune before Turn 1 Channel (total 3 runes on Turn 1) so they can practice paying Accelerate (2+1 Energy + 1 Fury Power)!
-  const furyIdx = STATE.player.runeDeck.findIndex(r => r.domain === 'fury');
-  if (furyIdx !== -1) STATE.player.runes.push(STATE.player.runeDeck.splice(furyIdx, 1)[0]);
+  // Tắt hiệu ứng chiến trường trong Tutorial!
+  STATE.battlefields = [
+    { id: 'tut_bf_left', enName: 'Left Battlefield', name: 'Chiến Trường Trái', imageUrl: BATTLEFIELDS_POOL[0].imageUrl, effectText: '(Tutorial: Đã tắt hiệu ứng Chiến Trường)', owner: null, playerUnits: [], aiUnits: [] },
+    { id: 'tut_bf_right', enName: 'Right Battlefield', name: 'Chiến Trường Phải', imageUrl: BATTLEFIELDS_POOL[1].imageUrl, effectText: '(Tutorial: Đã tắt hiệu ứng Chiến Trường)', owner: null, playerUnits: [], aiUnits: [] }
+  ];
 
-  // Curate starting hand for Tutorial: Legion Rearguard (2), Cleave (1), Hextech Ray (1), Pouty Poro (2)
-  const wantIds = ['ogn-010-298', 'ogn-004-298', 'ogn-009-298', 'ogn-013-298'];
-  wantIds.forEach(id => {
-    const idx = STATE.player.mainDeck.findIndex(c => c.id === id);
-    if (idx !== -1) STATE.player.hand.push(STATE.player.mainDeck.splice(idx, 1)[0]);
-  });
-  drawCards('ai', 4);
+  const makeRune = (dom) => ({ uid: nextUid(), domain: dom, exhausted: false });
+  const poro = () => ({ ...getCardTemplate('jinx', 'ogn-013-298'), uid: nextUid(), exhausted: false, damage: 0 });
+  const stalwart = () => ({ ...getCardTemplate('leesin', 'ogn-052-298'), uid: nextUid(), exhausted: false, damage: 0 });
+  const rearguard = () => ({ ...getCardTemplate('jinx', 'ogn-010-298'), uid: nextUid(), exhausted: false, damage: 0 });
+  const cleave = () => ({ ...getCardTemplate('jinx', 'ogn-004-298'), uid: nextUid() });
+  const jinxUnit = () => ({ ...getCardTemplate('jinx', 'ogn-030-298'), uid: nextUid(), exhausted: false, damage: 0 });
 
-  // Pick 2 clear battlefields
-  STATE.battlefields = BATTLEFIELDS_POOL.slice(0, 2).map(bf => ({
-    ...bf,
-    owner: null,
-    playerUnits: [],
-    aiUnits: []
-  }));
-
-  // Place 1 AI defender on Battlefield 2 for Step 6 Showdown!
-  const aiStarter = STATE.ai.mainDeck.find(c => c.id === 'ogn-052-298') || STATE.ai.mainDeck[0];
-  STATE.battlefields[1].aiUnits.push({ ...aiStarter, uid: nextUid(), exhausted: false, damage: 0 });
-  STATE.battlefields[1].owner = 'ai';
+  if (lessonId === 1) {
+    STATE.player.runes = [makeRune('fury'), makeRune('chaos')];
+    STATE.player.hand = [poro()];
+  } else if (lessonId === 2) {
+    STATE.player.runes = [makeRune('fury'), makeRune('chaos')];
+    STATE.player.base = [poro()];
+  } else if (lessonId === 3) {
+    STATE.player.runes = [makeRune('fury'), makeRune('chaos')];
+    STATE.player.base = [jinxUnit()];
+    STATE.battlefields[0].aiUnits = [stalwart()];
+    STATE.battlefields[0].owner = 'ai';
+  } else if (lessonId === 4) {
+    STATE.ai.points = 7;
+    STATE.player.runes = [makeRune('fury'), makeRune('chaos')];
+    STATE.player.base = [rearguard()];
+    STATE.player.hand = [cleave()];
+    STATE.battlefields[0].aiUnits = [stalwart()];
+    STATE.battlefields[0].owner = 'ai';
+  } else if (lessonId === 5) {
+    STATE.player.points = 6;
+    STATE.player.runes = [makeRune('fury'), makeRune('fury'), makeRune('chaos'), makeRune('fury')];
+    STATE.player.hand = [poro(), cleave()]; // 2 lá để bỏ theo hiệu ứng gốc của Jinx!
+    STATE.battlefields[0].playerUnits = [poro()];
+    STATE.battlefields[0].owner = 'player';
+    STATE.battlefields[1].aiUnits = [stalwart()];
+    STATE.battlefields[1].owner = 'ai';
+    // Hold đầu lượt tự động lên 7 điểm & ghi nhận đã ghi điểm chiến trường trái trong lượt!
+    RiftEngine.scoreHoldPhase(STATE, 'player');
+  }
 
   document.getElementById('logList').innerHTML = '';
   document.getElementById('deckModal').classList.add('hidden');
   document.getElementById('lobbyScreen').classList.add('hidden');
-  document.getElementById('modeBadge').textContent = '🎓 Chế Độ Tutorial';
-  STATE.mode = 'tutorial';
-  STATE.winPoints = 8;
-
-  addLog('🎓 Bắt đầu Tutorial Riftbound Tiếng Việt (7 bước)!', 'log-score');
-  startTurn('player');
+  document.getElementById('modeBadge').textContent = `🎓 Tutorial Bài ${lessonId}/5`;
+  setPhase('ACTION');
+  render();
   updateTutorialUI();
+}
+
+function getCurrentTutorialStep() {
+  if (!STATE.tutorial.active) return null;
+  const lesson = RiftTutorial.LESSONS.find(l => l.id === STATE.tutorial.lessonId);
+  if (!lesson) return null;
+  return lesson.steps[STATE.tutorial.stepIdx] || null;
+}
+
+function triggerWrongTutorialFeedback() {
+  const step = getCurrentTutorialStep();
+  const banner = document.getElementById('tutorialBanner');
+  if (banner) {
+    banner.classList.remove('anim-shake');
+    void banner.offsetWidth;
+    banner.classList.add('anim-shake');
+  }
+  if (step && step.wrongHint) {
+    document.getElementById('tutDesc').textContent = `⚠️ ${step.wrongHint}`;
+  }
+}
+
+function completeCurrentTutorialStep() {
+  const lesson = RiftTutorial.LESSONS.find(l => l.id === STATE.tutorial.lessonId);
+  const step = getCurrentTutorialStep();
+  if (!lesson || !step) return;
+
+  STATE.tutorial.showingExplain = true;
+  clearTutorialHighlights();
+  document.getElementById('tutTitle').textContent = `✅ Hoàn thành bước ${STATE.tutorial.stepIdx + 1}/${lesson.steps.length}!`;
+  document.getElementById('tutDesc').textContent = step.afterExplain;
+  const nextBtn = document.getElementById('btnTutNext');
+  nextBtn.classList.remove('hidden');
+  const isLast = STATE.tutorial.stepIdx >= lesson.steps.length - 1;
+  nextBtn.textContent = isLast ? (lesson.id < 5 ? `Xong Bài ${lesson.id} → Sang Bài ${lesson.id + 1} ➔` : '🏆 Hoàn Thành Cả 5 Bài!') : 'Bước Tiếp Theo ➔';
+  if (isLast) RiftTutorial.markCompleted(lesson.id);
+}
+
+function onTutorialNextClick() {
+  const lesson = RiftTutorial.LESSONS.find(l => l.id === STATE.tutorial.lessonId);
+  if (!lesson) return;
+
+  if (STATE.tutorial.stepIdx >= lesson.steps.length - 1) {
+    if (lesson.id < 5) startTutorialLesson(lesson.id + 1);
+    else { exitTutorial(); openTutorialPicker(); }
+    return;
+  }
+
+  STATE.tutorial.stepIdx++;
+  STATE.tutorial.showingExplain = false;
+
+  // Setup phụ cho câu đố cuối bài 1 & bài 2
+  const makeRune = (dom) => ({ uid: nextUid(), domain: dom, exhausted: false });
+  const poro = () => ({ ...getCardTemplate('jinx', 'ogn-013-298'), uid: nextUid(), exhausted: false, damage: 0 });
+  if (lesson.id === 1 && STATE.tutorial.stepIdx === 1) {
+    STATE.player.runes.push(makeRune('fury'), makeRune('chaos'));
+    STATE.player.hand.push(poro());
+  } else if (lesson.id === 2 && STATE.tutorial.stepIdx === 2) {
+    STATE.player.base.push(poro());
+  }
+
+  render();
+  updateTutorialUI();
+}
+
+function startTutorial() {
+  openTutorialPicker();
 }
 
 function advanceTutorial(toStep) {
@@ -636,18 +934,20 @@ function updateTutorialUI() {
     banner.classList.add('hidden');
     return;
   }
-  const info = TUTORIAL_STEPS.find(s => s.step === STATE.tutorial.step);
-  if (!info) return;
+  if (STATE.tutorial.showingExplain) return;
+  const lesson = RiftTutorial.LESSONS.find(l => l.id === STATE.tutorial.lessonId);
+  const step = getCurrentTutorialStep();
+  if (!lesson || !step) return;
 
   banner.classList.remove('hidden');
-  document.getElementById('tutStepBadge').textContent = `BƯỚC ${info.step}/7`;
-  document.getElementById('tutTitle').textContent = info.title;
-  document.getElementById('tutDesc').textContent = info.desc;
-  document.getElementById('btnTutNext').classList.toggle('hidden', !info.showNext);
+  document.getElementById('tutStepBadge').textContent = `BÀI ${lesson.id}/5 · BƯỚC ${STATE.tutorial.stepIdx + 1}/${lesson.steps.length}`;
+  document.getElementById('tutTitle').textContent = lesson.title;
+  document.getElementById('tutDesc').textContent = step.prompt;
+  document.getElementById('btnTutNext').classList.add('hidden');
 
-  if (info.highlight) {
+  if (step.highlight) {
     setTimeout(() => {
-      const target = document.querySelector(info.highlight);
+      const target = document.querySelector(step.highlight);
       if (target) target.classList.add('tut-highlight');
     }, 60);
   }
@@ -709,9 +1009,12 @@ function initUI() {
     });
   });
 
-  document.getElementById('btnModalTutorial').addEventListener('click', startTutorial);
-  document.getElementById('btnStartTutorial').addEventListener('click', startTutorial);
-  document.getElementById('btnTutNext').addEventListener('click', () => advanceTutorial());
+  document.getElementById('btnCloseTutPicker').addEventListener('click', () => {
+    document.getElementById('tutPickerModal').classList.add('hidden');
+  });
+  document.getElementById('btnModalTutorial').addEventListener('click', openTutorialPicker);
+  document.getElementById('btnStartTutorial').addEventListener('click', openTutorialPicker);
+  document.getElementById('btnTutNext').addEventListener('click', onTutorialNextClick);
   document.getElementById('btnTutSkip').addEventListener('click', exitTutorial);
   document.getElementById('btnRewind').addEventListener('click', rewindTurn);
   document.getElementById('btnSmartHint').addEventListener('click', triggerSmartHint);
@@ -781,6 +1084,7 @@ function initUI() {
       render();
     }
   });
+  initDropZones();
   document.getElementById('btnResolveShowdown').addEventListener('click', resolveShowdown);
 }
 
@@ -997,14 +1301,19 @@ async function startTurn(who) {
 
   if (who === 'player' || STATE.mode === 'pvp' || STATE.mode === 'online') {
     if (STATE.mode === 'online') broadcastOnlineState();
-    if (STATE.tutorial.active && STATE.tutorial.step === 4 && STATE.turn === 2) {
-      advanceTutorial(5);
+    if (STATE.tutorial.active && getCurrentTutorialStep()?.expect.action === 'endTurn') {
+      completeCurrentTutorialStep();
     } else if (STATE.tutorial.active) {
       updateTutorialUI();
     } else {
       updateCoachHint();
     }
   } else {
+    if (STATE.tutorial.active) {
+      // Trong Tutorial Bài 2: máy không làm gì, chuyển lượt lại ngay để học Hold!
+      endTurn('ai');
+      return;
+    }
     setCoach('🤖 Đối thủ AI đang thực hiện lượt...');
     await runAITurn();
   }
@@ -1076,7 +1385,7 @@ function sleep(ms) { return new Promise(res => setTimeout(res, ms)); }
 
 // --- PLAYER ACTIONS ---
 async function onHandCardClick(cardUid) {
-  if (!isHumanTurn() || STATE.phase !== 'ACTION' || STATE.gameOver) return;
+  if (STATE.animating || !isHumanTurn() || STATE.phase !== 'ACTION' || STATE.gameOver) return;
   const actor = getActiveHumanKey();
   const opp = getOpponentOf(actor);
   const p = STATE[actor];
@@ -1128,8 +1437,9 @@ async function onHandCardClick(cardUid) {
     playSfx('play');
     if (res.unit.onPlay === 'draw1') drawCards(actor, 1);
     render();
-    if (STATE.tutorial.active && STATE.tutorial.step === 2) advanceTutorial(3);
-    else updateCoachHint();
+    if (STATE.tutorial.active && getCurrentTutorialStep()?.expect.action === 'handCard') {
+      completeCurrentTutorialStep();
+    } else updateCoachHint();
   } else if (card.type === 'spell') {
     if (card.effect === 'draw_2') {
       spendEnergy(p, card.cost);
@@ -1199,11 +1509,18 @@ async function onPlayChampionClick() {
     }
   );
   playSfx('score');
+  await showChampionCutscene(res.unit);
   spawnVfxFloat(`👑 TRIỆU HỒI ${res.unit.name}!`, actor === 'player' ? 'cyan' : 'red');
-  if (res.unit.onPlay === 'draw1') drawCards(actor, 1);
+  if (res.unit.id === 'ogn-030-298' && p.hand.length > 0) {
+    // Đúng text gốc của Jinx: "When you play me, discard 2."
+    const discarded = p.hand.splice(0, Math.min(2, p.hand.length));
+    p.trash.push(...discarded);
+    addLog(`🗑️ Hiệu ứng Jinx (When you play me, discard 2): Bỏ ${discarded.length} lá trên tay vào Mộ!`, 'log-player');
+  }
   render();
-  if (STATE.tutorial.active && STATE.tutorial.step === 5) advanceTutorial(6);
-  else updateCoachHint();
+  if (STATE.tutorial.active && getCurrentTutorialStep()?.expect.action === 'playChampAccel') {
+    completeCurrentTutorialStep();
+  } else updateCoachHint();
 }
 
 function onUnitClick(owner, unitUid) {
@@ -1290,9 +1607,14 @@ function onBattlefieldClick(bfIndex) {
 
   if (res.triggersShowdown) {
     openShowdown(bfIndex, actor);
+    if (STATE.tutorial.active && getCurrentTutorialStep()?.expect.action === 'clickBf') {
+      completeCurrentTutorialStep();
+    }
   } else {
     conquerBattlefield(bfIndex, actor);
-    if (STATE.tutorial.active && STATE.tutorial.step === 3) advanceTutorial(4);
+    if (STATE.tutorial.active && getCurrentTutorialStep()?.expect.action === 'clickBf') {
+      completeCurrentTutorialStep();
+    }
   }
   render();
   updateCoachHint();
@@ -1305,6 +1627,7 @@ function conquerBattlefield(bfIndex, who) {
   const res = RiftEngine.scoreConquer(STATE, who, bfIndex);
   if (res.scored) {
     addLog(`🚩 Chinh Phục (Conquer): ${label} chiếm ${bf.name} → +1 Điểm! (${p.points}/${STATE.winPoints})`, 'log-score');
+    flashBattlefield(bfIndex);
     spawnVfxFloat(`🚩 +1 ĐIỂM CHINH PHỤC!`, who === 'player' ? 'cyan' : 'red');
     playSfx('score');
     if (!p.conqueredThisTurn[bf.id] && bf.onConquer === 'draw1') {
@@ -1454,24 +1777,30 @@ function renderShowdownModal() {
   let anyReaction = false;
 
   owners.forEach(ownerKey => {
-    const reactions = STATE[ownerKey].hand.filter(c => c.reaction);
+    const usableSd = RiftEngine.getUsableActions(STATE, ownerKey, 'SHOWDOWN_OPEN');
+    const reactions = STATE[ownerKey].hand.filter(c => {
+      const spd = RiftEngine.getCardSpeed(c);
+      return (spd === 'REACTION' || spd === 'ACTION') && c.type === 'spell';
+    });
     if (reactions.length === 0) return;
     anyReaction = true;
     const ownerLabel = ownerKey === 'player' ? (STATE.mode === 'pvp' ? 'Người Chơi 1' : 'Bạn') : 'Người Chơi 2';
+    const isAtk = ownerKey === sd.attacker;
     reactions.forEach(c => {
-      const canPay = RiftEngine.canPayCost(STATE[ownerKey], c.cost, c.powerCost || {}).ok;
+      const canPay = usableSd.hand[c.uid]?.usable;
+      const bonus = RiftEngine.getCombatSpellBonus(c, isAtk);
       const btn = document.createElement('button');
       btn.className = 'btn btn-gold btn-sm';
       btn.disabled = !canPay;
-      btn.innerHTML = `${STATE.mode === 'pvp' ? `[${ownerLabel}] ` : ''}${c.name} <span class="rb-badge-energy">${RB_ICONS.energy}${c.cost}</span>`;
+      btn.innerHTML = `${STATE.mode === 'pvp' ? `[${ownerLabel}] ` : ''}${c.name} <span class="rb-badge-energy">${RB_ICONS.energy}${c.cost}</span>` +
+        (c.effect === 'assault_3' && !isAtk ? ' <small>(+0 khi thủ)</small>' : '');
       btn.addEventListener('click', () => {
         if (!spendEnergy(STATE[ownerKey], c.cost, c.powerCost || {})) return;
         STATE[ownerKey].trash.push(c);
         STATE[ownerKey].hand = STATE[ownerKey].hand.filter(x => x.uid !== c.uid);
-        const bonus = c.effect === 'combat_buff_3' ? 3 : 2;
         if (ownerKey === 'player') sd.playerBonus += bonus;
         else sd.aiBonus += bonus;
-        addLog(`⚡ ${ownerLabel} dùng Phản Ứng ${c.name} → +${bonus} Sức Mạnh!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
+        addLog(`⚡ ${ownerLabel} dùng ${c.name} → +${bonus} Sức Mạnh${c.effect === 'assault_3' ? (isAtk ? ' (Assault 3 khi tấn công)' : ' (Assault không cộng khi phòng thủ!)') : ''}!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
         renderShowdownModal();
         render();
       });
@@ -1514,15 +1843,21 @@ function resolveShowdown() {
   for (const u of bf.aiUnits) {
     const oc = aiOutcome[u.uid] || { assigned: 0, dead: false };
     u.damage = (u.damage || 0) + oc.assigned;
-    if (oc.dead) { STATE.ai.trash.push(u); addLog(`☠️ ${u.name} của AI bị hạ trong pha Trade!`, 'log-combat'); }
-    else survAI.push(u);
+    if (oc.dead) {
+      flyGhostCard(u.imageUrl, `#battlefieldsRow .battlefield-card:nth-child(${sd.bfIndex + 1})`, '#aiTrashCount', 500, true);
+      STATE.ai.trash.push(u);
+      addLog(`☠️ ${u.name} của AI bị hạ trong pha Trade!`, 'log-combat');
+    } else survAI.push(u);
   }
   const survPl = [];
   for (const u of bf.playerUnits) {
     const oc = plOutcome[u.uid] || { assigned: 0, dead: false };
     u.damage = (u.damage || 0) + oc.assigned;
-    if (oc.dead) { STATE.player.trash.push(u); addLog(`☠️ ${u.name} của Bạn bị hạ trong pha Trade!`, 'log-combat'); }
-    else survPl.push(u);
+    if (oc.dead) {
+      flyGhostCard(u.imageUrl, `#battlefieldsRow .battlefield-card:nth-child(${sd.bfIndex + 1})`, '#playerTrashCount', 500, true);
+      STATE.player.trash.push(u);
+      addLog(`☠️ ${u.name} của Bạn bị hạ trong pha Trade!`, 'log-combat');
+    } else survPl.push(u);
   }
 
   bf.aiUnits = survAI;
@@ -1542,8 +1877,10 @@ function resolveShowdown() {
   STATE.showdown = null;
   document.getElementById('showdownModal').classList.add('hidden');
   render();
-  if (STATE.tutorial.active && STATE.tutorial.step === 6) advanceTutorial(7);
-  else updateCoachHint();
+  const curTutStep = getCurrentTutorialStep();
+  if (STATE.tutorial.active && curTutStep && ['sdResolve', 'sdResolveWithCleave', 'sdResolveWin8'].includes(curTutStep.expect.action)) {
+    completeCurrentTutorialStep();
+  } else updateCoachHint();
 }
 
 // --- AI TURN (STEP-BY-STEP WITH EXPLANATIONS & SUMMARY) ---
@@ -1641,25 +1978,24 @@ async function runAITurn() {
     }
     if (targetIdx !== -1) {
       const bf = STATE.battlefields[targetIdx];
-      const moveRes = RiftEngine.moveUnitToBattlefield(STATE, 'ai', unit.uid, targetIdx);
-      if (!moveRes.moved) continue;
-      const whyCtx = {
-        code: 'MOVE_TO_BF',
-        happened: `Máy di chuyển ${unit.name} (${unit.might} Sức Mạnh) vào ${bf.name}.`,
-        example: `Máy xoay ngang ${unit.name} để tiến vào ${bf.name} nhằm Chinh Phục (+1 điểm) hoặc ép Giao Tranh với bạn.`
-      };
-      addLog(`🏃 AI di chuyển ${unit.name} vào ${bf.name}!`, 'log-ai', whyCtx);
-      summary.push({ text: `Di chuyển ${unit.name} vào ${bf.name}.`, whyCtx });
-      render();
+      showAiArrow(`[data-uid="${unit.uid}"]`, `#battlefieldsRow .battlefield-card:nth-child(${targetIdx + 1})`);
       await showAiStep({
-        title: `Máy tấn công ${bf.name}!`,
-        desc: moveRes.triggersShowdown
-          ? `Máy đưa ${unit.name} (${unit.might} Sức Mạnh) vào ${bf.name} để Giao Tranh với quân của bạn! Chuẩn bị dùng Phép Phản Ứng nếu cần.`
-          : `Máy đưa ${unit.name} chiếm ${bf.name} đang trống để ghi +1 điểm Chinh Phục (Conquer)!`,
+        title: `Máy chuẩn bị tấn công ${bf.name}!`,
+        desc: `Mũi tên đỏ chỉ hướng ${unit.name} (${unit.might} Sức Mạnh) sắp tiến vào ${bf.name}!`,
         imgUrl: unit.imageUrl,
         highlightSelector: `#battlefieldsRow .battlefield-card:nth-child(${targetIdx + 1})`,
-        whyCtx
+        whyCtx: {
+          code: 'MOVE_TO_BF',
+          happened: `Máy di chuyển ${unit.name} (${unit.might} Sức Mạnh) vào ${bf.name}.`,
+          example: `Máy xoay ngang ${unit.name} để tiến vào ${bf.name} nhằm Chinh Phục (+1 điểm) hoặc ép Giao Tranh với bạn.`
+        }
       });
+      hideAiArrow();
+      const moveRes = RiftEngine.moveUnitToBattlefield(STATE, 'ai', unit.uid, targetIdx);
+      if (!moveRes.moved) continue;
+      addLog(`🏃 AI di chuyển ${unit.name} vào ${bf.name}!`, 'log-ai');
+      summary.push({ text: `Di chuyển ${unit.name} vào ${bf.name}.` });
+      render();
 
       if (moveRes.triggersShowdown) {
         openShowdown(targetIdx, 'ai');
@@ -1801,6 +2137,9 @@ function render() {
     stHtml += `<div class="st-node ${i === STATE.winPoints ? 'win-node' : ''} ${cls}">${i === STATE.winPoints ? '🏆' : i}</div>`;
   }
   stNodes.innerHTML = stHtml;
+  // Bước 3: Khi có người đạt 7 điểm (winPoints - 1) -> thanh điểm đập nhịp!
+  const isMatchPoint = STATE.player.points >= STATE.winPoints - 1 || STATE.ai.points >= STATE.winPoints - 1;
+  document.getElementById('scoreTrackCol')?.classList.toggle('score-matchpoint', isMatchPoint);
 
   document.getElementById('turnBadge').textContent = `Lượt ${STATE.turn} · ${STATE.activePlayer === 'player' ? 'Bạn' : (STATE.mode === 'pvp' ? 'Người Chơi 2' : 'AI')}`;
   document.getElementById('aiDeckName').textContent = STATE.ai.deckDef.name;
@@ -1859,6 +2198,7 @@ function render() {
         if (e.target.closest('.card')) return;
         onBattlefieldClick(idx);
       });
+      bindBattlefieldDrop(div, idx);
       bfRow.appendChild(div);
     });
   }
@@ -1901,7 +2241,7 @@ function render() {
     const { el, isNew } = getOrCreateCardEl(c.uid, prevRects);
     const uInfo = usable.hand[c.uid] || { usable: false, glow: 'dim', reasonCode: 'NOT_YOUR_TURN', reasonText: 'Chưa dùng được lúc này.' };
     const glowCls = uInfo.glow === 'green' ? 'glow-green' : uInfo.glow === 'gold' ? 'glow-gold' : 'glow-dim';
-    el.className = `card ${isNew && !STATE.reduceMotion ? 'card-enter' : ''} ${glowCls}`;
+    el.className = `card ${isNew && !STATE.reduceMotion ? 'anim-draw-flip' : ''} ${glowCls}`;
     el.dataset.cardId = c.id;
 
     const mid = (totalHand - 1) / 2;
@@ -1922,6 +2262,23 @@ function render() {
       `;
       el.onclick = () => onHandCardClick(c.uid);
     }
+    el.draggable = uInfo.usable;
+    el.ondragstart = (e) => {
+      if (!uInfo.usable) { e.preventDefault(); return; }
+      DRAG_STATE.kind = 'hand';
+      DRAG_STATE.uid = c.uid;
+      DRAG_STATE.cardId = c.id;
+      el.classList.add('dragging');
+      if (c.type === 'unit') {
+        document.getElementById('playerBaseMat')?.classList.add('drop-valid');
+      }
+    };
+    el.ondragend = () => {
+      el.classList.remove('dragging');
+      clearDropHighlights();
+      DRAG_STATE.kind = null;
+      DRAG_STATE.uid = null;
+    };
     attachTooltip(el, c, uInfo);
     handDomList.push(el);
   });
@@ -2055,6 +2412,25 @@ function renderUnitRow(elId, units, owner, keepLabel = false, unitsUsability = n
       `;
     }
     el.onclick = () => onUnitClick(owner, u.uid);
+    el.draggable = Boolean(uInfo && uInfo.usable);
+    el.ondragstart = (e) => {
+      if (!uInfo || !uInfo.usable) { e.preventDefault(); return; }
+      DRAG_STATE.kind = 'unit';
+      DRAG_STATE.uid = u.uid;
+      el.classList.add('dragging');
+      (uInfo.canMoveToBfs || []).forEach(bfIdx => {
+        document.querySelector(`#battlefieldsRow .battlefield-card:nth-child(${bfIdx + 1})`)?.classList.add('drop-valid');
+      });
+      if (uInfo.canMoveToBase) {
+        document.getElementById('playerBaseMat')?.classList.add('drop-valid');
+      }
+    };
+    el.ondragend = () => {
+      el.classList.remove('dragging');
+      clearDropHighlights();
+      DRAG_STATE.kind = null;
+      DRAG_STATE.uid = null;
+    };
     attachTooltip(el, u, uInfo);
     domList.push(el);
   });

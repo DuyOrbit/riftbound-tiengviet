@@ -320,10 +320,18 @@
       const myUnits = state[who].base.length + state.battlefields.reduce((s, bf) => s + getLane(bf, who).length, 0);
       if (myUnits === 0) return { ok: false, reasonCode: 'NO_VALID_TARGET', reasonText: 'Bạn cần có ít nhất 1 đơn vị trên sân để gắn Trang Bị.' };
     }
-    if ((eff === 'combat_buff_2' || eff === 'combat_buff_3') && context === 'MAIN_OPEN') {
+    if ((eff === 'combat_buff_2' || eff === 'combat_buff_3' || eff === 'assault_3') && context === 'MAIN_OPEN') {
       return { ok: false, reasonCode: 'WRONG_TIMING_SHOWDOWN', reasonText: 'Lá này dùng để cộng Sức Mạnh trong Giao Tranh (Showdown).' };
     }
     return { ok: true };
+  }
+
+  // Tính bonus Sức Mạnh của phép trong Giao Tranh (Cleave = [Assault 3] CHỈ cộng +3 khi TẤN CÔNG!)
+  function getCombatSpellBonus(card, isAttacker) {
+    if (card.effect === 'assault_3') return isAttacker ? 3 : 0;
+    if (card.effect === 'combat_buff_3') return 3;
+    if (card.effect === 'combat_buff_2') return 2;
+    return 0;
   }
 
   // Hàm trung tâm: getUsableActions(state, who, context)
@@ -463,6 +471,7 @@
     getUnitTotalCost,
     playUnit,
     getCardSpeed,
+    getCombatSpellBonus,
     getUsableActions,
     drawCardWithBurnOut,
     getShowdownReactionOwners

@@ -1,4 +1,4 @@
-// Dữ liệu chính thức Riftbound TCG Origins (OGN) + powerCost + accelerateCost + Bản dịch Tiếng Việt
+// Dữ liệu chính thức Riftbound TCG Origins (OGN) — đồng bộ chuẩn text gốc data/cards.json
 const DOMAINS = {
   "fury": {
     "name": "Cuồng Nộ (Fury)",
@@ -99,7 +99,9 @@ const STARTER_DECKS = [
       "desc": "Huyền Thoại (Legend): Đầu giai đoạn Khởi Đầu, nếu bạn còn 1 lá hoặc ít hơn trên tay, rút 1 lá.",
       "nameVi": "Loose Cannon (Jinx)",
       "descVi": "Huyền Thoại (Legend): Đầu giai đoạn Khởi Đầu, nếu bạn còn 1 lá hoặc ít hơn trên tay, rút 1 lá.",
-      "powerCost": {}
+      "powerCost": {},
+      "reaction": false,
+      "isAction": false
     },
     "champion": {
       "id": "ogn-030-298",
@@ -123,7 +125,9 @@ const STARTER_DECKS = [
         "power": {
           "fury": 1
         }
-      }
+      },
+      "reaction": false,
+      "isAction": false
     },
     "cards": [
       {
@@ -146,7 +150,9 @@ const STARTER_DECKS = [
           "power": {
             "fury": 1
           }
-        }
+        },
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-013-298",
@@ -161,7 +167,9 @@ const STARTER_DECKS = [
         "nameVi": "Pouty Poro (Poro Hờn Dỗi)",
         "descVi": "Đơn vị 2 Năng Lượng bền bỉ, có khả năng Phản Chiếu (Deflect).",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-003-298",
@@ -176,7 +184,9 @@ const STARTER_DECKS = [
         "nameVi": "Chemtech Enforcer (Cảnh Vệ Chemtech)",
         "descVi": "Đột Kích 2 (Assault 2): +2 Sức Mạnh khi tấn công.",
         "copies": 3,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-004-298",
@@ -187,13 +197,14 @@ const STARTER_DECKS = [
         "might": 0,
         "imageUrl": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/95d476a1e88ff547fb846149619177bc7e3cea9f-744x1039.png?accountingTag=RB",
         "enText": "[Action] (Play on your turn or in showdowns.)\nGive a unit [Assault 3] this turn. (+3 :rb_might: while it's an attacker.)",
-        "desc": "Hành Động / Phản Ứng: +3 Sức Mạnh cho phe bạn trong Giao Tranh.",
+        "desc": "[Action] (Dùng trong lượt bạn hoặc Showdown): Cho 1 đơn vị [Assault 3] lượt này (+3 Sức Mạnh CHỈ KHI TẤN CÔNG).",
         "nameVi": "Cleave (Chém Ngang)",
-        "reaction": true,
-        "effect": "combat_buff_3",
+        "reaction": false,
+        "effect": "assault_3",
         "descVi": "Hành Động / Phản Ứng: +3 Sức Mạnh cho phe bạn trong Giao Tranh.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "isAction": true
       },
       {
         "id": "ogn-009-298",
@@ -211,7 +222,9 @@ const STARTER_DECKS = [
         "copies": 4,
         "powerCost": {
           "fury": 1
-        }
+        },
+        "reaction": false,
+        "isAction": true
       },
       {
         "id": "ogn-016-298",
@@ -226,7 +239,9 @@ const STARTER_DECKS = [
         "nameVi": "Dangerous Duo (Cặp Đôi Nguy Hiểm)",
         "descVi": "Đơn vị 3 Năng Lượng, 3 Sức Mạnh linh hoạt.",
         "copies": 3,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-015-298",
@@ -243,7 +258,9 @@ const STARTER_DECKS = [
         "copies": 3,
         "powerCost": {
           "fury": 1
-        }
+        },
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-024-298",
@@ -261,7 +278,9 @@ const STARTER_DECKS = [
         "copies": 2,
         "powerCost": {
           "fury": 1
-        }
+        },
+        "reaction": false,
+        "isAction": true
       },
       {
         "id": "ogn-001-298",
@@ -283,7 +302,9 @@ const STARTER_DECKS = [
           "power": {
             "fury": 1
           }
-        }
+        },
+        "reaction": false,
+        "isAction": false
       }
     ]
   },
@@ -308,7 +329,9 @@ const STARTER_DECKS = [
       "desc": "Huyền Thoại (Legend) — Hệ Trí Tuệ / Trật Tự. Chuyên kiểm soát bàn đấu và triệu hồi quân.",
       "nameVi": "Herald of the Arcane (Viktor)",
       "descVi": "Huyền Thoại (Legend) — Hệ Trí Tuệ / Trật Tự. Chuyên kiểm soát bàn đấu và triệu hồi quân.",
-      "powerCost": {}
+      "powerCost": {},
+      "reaction": false,
+      "isAction": false
     },
     "champion": {
       "id": "ogn-246-298",
@@ -326,7 +349,9 @@ const STARTER_DECKS = [
       "descVi": "Tướng Chủ Lực: 4 Sức Mạnh. Khi triệu hồi, rút ngay 1 lá bài.",
       "powerCost": {
         "order": 1
-      }
+      },
+      "reaction": false,
+      "isAction": false
     },
     "cards": [
       {
@@ -342,7 +367,9 @@ const STARTER_DECKS = [
         "nameVi": "Watchful Sentry (Lính Gác Cảnh Giác)",
         "descVi": "Đơn vị mở màn giá rẻ, giúp rút bài khi bị hạ.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-103-298",
@@ -357,7 +384,9 @@ const STARTER_DECKS = [
         "nameVi": "Ravenbloom Student (Học Viên Hắc Đóa)",
         "descVi": "Đơn vị 2 Năng Lượng, 2 Sức Mạnh cơ bản.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-087-298",
@@ -373,7 +402,9 @@ const STARTER_DECKS = [
         "onPlay": "draw1",
         "descVi": "Đỡ Đòn (Tank). Khi triệu hồi: Rút 1 lá bài.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-095-298",
@@ -390,7 +421,8 @@ const STARTER_DECKS = [
         "effect": "combat_buff_2",
         "descVi": "Phản Ứng (Reaction): +2 Sức Mạnh lợi thế trong Giao Tranh.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "isAction": false
       },
       {
         "id": "ogn-093-298",
@@ -409,7 +441,8 @@ const STARTER_DECKS = [
         "copies": 3,
         "powerCost": {
           "mind": 1
-        }
+        },
+        "isAction": false
       },
       {
         "id": "ogn-084-298",
@@ -424,7 +457,9 @@ const STARTER_DECKS = [
         "nameVi": "Eager Apprentice (Học Trò Nhiệt Huyết)",
         "descVi": "Đơn vị 3 Năng Lượng, 3 Sức Mạnh hỗ trợ phép thuật.",
         "copies": 3,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-091-298",
@@ -439,7 +474,9 @@ const STARTER_DECKS = [
         "nameVi": "Pit Crew (Đội Bảo Trì)",
         "descVi": "Đơn vị 3 Năng Lượng, 3 Sức Mạnh bền bỉ.",
         "copies": 3,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-099-298",
@@ -455,7 +492,9 @@ const STARTER_DECKS = [
         "effect": "gear_plus_2",
         "descVi": "Trang Bị (Gear): +2 Sức Mạnh vĩnh viễn cho 1 đơn vị của bạn.",
         "copies": 2,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-086-298",
@@ -470,7 +509,9 @@ const STARTER_DECKS = [
         "nameVi": "Jeweled Colossus (Khổng Lồ Ngọc Bích)",
         "descVi": "Đơn vị 5 Sức Mạnh cực khỏe khi phòng thủ Chiến Trường.",
         "copies": 2,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       }
     ]
   },
@@ -495,7 +536,9 @@ const STARTER_DECKS = [
       "desc": "Huyền Thoại (Legend) — Hệ Tĩnh Lặng / Thể Chất. Cường hóa Sức Mạnh cho đồng minh.",
       "nameVi": "Blind Monk (Lee Sin)",
       "descVi": "Huyền Thoại (Legend) — Hệ Tĩnh Lặng / Thể Chất. Cường hóa Sức Mạnh cho đồng minh.",
-      "powerCost": {}
+      "powerCost": {},
+      "reaction": false,
+      "isAction": false
     },
     "champion": {
       "id": "ogn-078-298",
@@ -512,7 +555,9 @@ const STARTER_DECKS = [
       "descVi": "Tướng Chủ Lực: 5 Sức Mạnh, Khiên (Shield) phòng thủ cực vững chắc.",
       "powerCost": {
         "calm": 1
-      }
+      },
+      "reaction": false,
+      "isAction": false
     },
     "cards": [
       {
@@ -528,7 +573,9 @@ const STARTER_DECKS = [
         "nameVi": "Stalwart Poro (Poro Kiên Cường)",
         "descVi": "Khiên (Shield): Rất khó bị đánh bại khi phòng thủ Chiến Trường.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-044-298",
@@ -543,7 +590,9 @@ const STARTER_DECKS = [
         "nameVi": "Clockwork Keeper (Người Gác Đồng Hồ)",
         "descVi": "Đơn vị 2 Năng Lượng linh hoạt đầu trận.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-046-298",
@@ -560,7 +609,8 @@ const STARTER_DECKS = [
         "effect": "combat_buff_2",
         "descVi": "Phản Ứng (Reaction): +2 Sức Mạnh cho phe bạn trong Giao Tranh.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "isAction": false
       },
       {
         "id": "ogn-048-298",
@@ -576,7 +626,9 @@ const STARTER_DECKS = [
         "effect": "draw_2",
         "descVi": "Phép Thuật: Rút ngay 2 lá bài.",
         "copies": 3,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": true,
+        "isAction": false
       },
       {
         "id": "ogn-054-298",
@@ -591,7 +643,9 @@ const STARTER_DECKS = [
         "nameVi": "Sunlit Guardian (Vệ Thần Ánh Dương)",
         "descVi": "Khiên (Shield) & Đỡ Đòn (Tank) — 3 Sức Mạnh.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-055-298",
@@ -606,7 +660,9 @@ const STARTER_DECKS = [
         "nameVi": "Wielder of Water (Võ Sư Thủy Đạo)",
         "descVi": "Đơn vị 3 Năng Lượng mạnh khi chiến đấu đơn độc.",
         "copies": 3,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-063-298",
@@ -624,7 +680,9 @@ const STARTER_DECKS = [
         "copies": 3,
         "powerCost": {
           "calm": 1
-        }
+        },
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-056-298",
@@ -639,7 +697,9 @@ const STARTER_DECKS = [
         "nameVi": "Adaptatron (Người Máy Thích Nghi)",
         "descVi": "Đơn vị 4 Năng Lượng, 3 Sức Mạnh mạnh khi Chinh Phục.",
         "copies": 2,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-049-298",
@@ -654,7 +714,9 @@ const STARTER_DECKS = [
         "nameVi": "Playful Phantom (Bóng Ma Tinh Nghịch)",
         "descVi": "Đơn vị 5 Sức Mạnh áp đảo giai đoạn cuối trận.",
         "copies": 2,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       }
     ]
   },
@@ -679,7 +741,9 @@ const STARTER_DECKS = [
       "desc": "Huyền Thoại (Legend) Tier 1 — Hệ Cuồng Nộ / Trí Tuệ. Chuyên dùng phép thuật kiểm soát và kết liễu.",
       "nameVi": "Daughter of the Void (Kai'Sa)",
       "descVi": "Huyền Thoại (Legend) Tier 1 — Hệ Cuồng Nộ / Trí Tuệ. Chuyên dùng phép thuật kiểm soát và kết liễu.",
-      "powerCost": {}
+      "powerCost": {},
+      "reaction": true,
+      "isAction": false
     },
     "champion": {
       "id": "ogn-039-298",
@@ -701,7 +765,9 @@ const STARTER_DECKS = [
         "power": {
           "fury": 1
         }
-      }
+      },
+      "reaction": false,
+      "isAction": false
     },
     "cards": [
       {
@@ -724,7 +790,9 @@ const STARTER_DECKS = [
           "power": {
             "fury": 1
           }
-        }
+        },
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-009-298",
@@ -742,7 +810,9 @@ const STARTER_DECKS = [
         "copies": 4,
         "powerCost": {
           "fury": 1
-        }
+        },
+        "reaction": false,
+        "isAction": true
       },
       {
         "id": "ogn-024-298",
@@ -760,7 +830,9 @@ const STARTER_DECKS = [
         "copies": 3,
         "powerCost": {
           "fury": 1
-        }
+        },
+        "reaction": false,
+        "isAction": true
       },
       {
         "id": "ogn-004-298",
@@ -771,13 +843,14 @@ const STARTER_DECKS = [
         "might": 0,
         "imageUrl": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/95d476a1e88ff547fb846149619177bc7e3cea9f-744x1039.png?accountingTag=RB",
         "enText": "[Action] (Play on your turn or in showdowns.)\nGive a unit [Assault 3] this turn. (+3 :rb_might: while it's an attacker.)",
-        "desc": "Phản Ứng: +3 Sức Mạnh trong Giao Tranh.",
+        "desc": "[Action] (Dùng trong lượt bạn hoặc Showdown): Cho 1 đơn vị [Assault 3] lượt này (+3 Sức Mạnh CHỈ KHI TẤN CÔNG).",
         "nameVi": "Cleave",
-        "reaction": true,
-        "effect": "combat_buff_3",
+        "reaction": false,
+        "effect": "assault_3",
         "descVi": "Phản Ứng: +3 Sức Mạnh trong Giao Tranh.",
         "copies": 3,
-        "powerCost": {}
+        "powerCost": {},
+        "isAction": true
       },
       {
         "id": "ogn-087-298",
@@ -793,7 +866,9 @@ const STARTER_DECKS = [
         "onPlay": "draw1",
         "descVi": "Đỡ Đòn (Tank). Khi triệu hồi: Rút 1 lá bài.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-095-298",
@@ -810,7 +885,8 @@ const STARTER_DECKS = [
         "effect": "combat_buff_2",
         "descVi": "Phản Ứng: +2 Sức Mạnh lợi thế Giao Tranh.",
         "copies": 3,
-        "powerCost": {}
+        "powerCost": {},
+        "isAction": false
       },
       {
         "id": "ogn-084-298",
@@ -825,7 +901,9 @@ const STARTER_DECKS = [
         "nameVi": "Eager Apprentice",
         "descVi": "Đơn vị 3 Năng Lượng, 3 Sức Mạnh hỗ trợ phép.",
         "copies": 3,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-015-298",
@@ -842,7 +920,9 @@ const STARTER_DECKS = [
         "copies": 3,
         "powerCost": {
           "fury": 1
-        }
+        },
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-086-298",
@@ -857,7 +937,9 @@ const STARTER_DECKS = [
         "nameVi": "Jeweled Colossus",
         "descVi": "Đơn vị 5 Sức Mạnh phòng thủ vững chắc.",
         "copies": 2,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       }
     ]
   },
@@ -882,7 +964,9 @@ const STARTER_DECKS = [
       "desc": "Huyền Thoại (Legend) — Hệ Tĩnh Lặng / Trí Tuệ. Làm suy yếu kẻ địch tấn công Chiến Trường của bạn.",
       "nameVi": "Nine-Tailed Fox (Ahri)",
       "descVi": "Huyền Thoại (Legend) — Hệ Tĩnh Lặng / Trí Tuệ. Làm suy yếu kẻ địch tấn công Chiến Trường của bạn.",
-      "powerCost": {}
+      "powerCost": {},
+      "reaction": false,
+      "isAction": false
     },
     "champion": {
       "id": "ogn-119-298",
@@ -900,7 +984,9 @@ const STARTER_DECKS = [
       "descVi": "Tướng Chủ Lực (3 Năng Lượng, 3 Sức Mạnh) — Triệu hồi sớm, rút 1 lá bài.",
       "powerCost": {
         "mind": 1
-      }
+      },
+      "reaction": false,
+      "isAction": false
     },
     "cards": [
       {
@@ -916,7 +1002,9 @@ const STARTER_DECKS = [
         "nameVi": "Stalwart Poro",
         "descVi": "Khiên (Shield): Phòng thủ Chiến Trường đầu trận.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-046-298",
@@ -933,7 +1021,8 @@ const STARTER_DECKS = [
         "effect": "combat_buff_2",
         "descVi": "Phản Ứng: +2 Sức Mạnh trong Giao Tranh.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "isAction": false
       },
       {
         "id": "ogn-048-298",
@@ -949,7 +1038,9 @@ const STARTER_DECKS = [
         "effect": "draw_2",
         "descVi": "Phép Thuật: Rút ngay 2 lá bài.",
         "copies": 3,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": true,
+        "isAction": false
       },
       {
         "id": "ogn-087-298",
@@ -965,7 +1056,9 @@ const STARTER_DECKS = [
         "onPlay": "draw1",
         "descVi": "Đỡ Đòn (Tank). Khi triệu hồi: Rút 1 lá bài.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-054-298",
@@ -980,7 +1073,9 @@ const STARTER_DECKS = [
         "nameVi": "Sunlit Guardian",
         "descVi": "Khiên & Đỡ Đòn — 3 Sức Mạnh.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-093-298",
@@ -999,7 +1094,8 @@ const STARTER_DECKS = [
         "copies": 3,
         "powerCost": {
           "mind": 1
-        }
+        },
+        "isAction": false
       },
       {
         "id": "ogn-063-298",
@@ -1017,7 +1113,9 @@ const STARTER_DECKS = [
         "copies": 3,
         "powerCost": {
           "calm": 1
-        }
+        },
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-049-298",
@@ -1032,7 +1130,9 @@ const STARTER_DECKS = [
         "nameVi": "Playful Phantom",
         "descVi": "Đơn vị 5 Sức Mạnh dứt điểm trận đấu.",
         "copies": 3,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       }
     ]
   },
@@ -1057,7 +1157,9 @@ const STARTER_DECKS = [
       "desc": "Huyền Thoại (Legend) — Hệ Tĩnh Lặng / Hỗn Loạn. Chuyên cơ động và giao tranh tay đôi.",
       "nameVi": "Unforgiven (Yasuo)",
       "descVi": "Huyền Thoại (Legend) — Hệ Tĩnh Lặng / Hỗn Loạn. Chuyên cơ động và giao tranh tay đôi.",
-      "powerCost": {}
+      "powerCost": {},
+      "reaction": false,
+      "isAction": false
     },
     "champion": {
       "id": "ogn-076-298",
@@ -1075,7 +1177,9 @@ const STARTER_DECKS = [
       "descVi": "Tướng Chủ Lực (6 Năng Lượng, 6 Sức Mạnh) — Tăng Tốc, ra sân là chém ngay!",
       "powerCost": {
         "calm": 2
-      }
+      },
+      "reaction": false,
+      "isAction": false
     },
     "cards": [
       {
@@ -1091,7 +1195,9 @@ const STARTER_DECKS = [
         "nameVi": "Stalwart Poro",
         "descVi": "Khiên (Shield) 2 Sức Mạnh.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-044-298",
@@ -1106,7 +1212,9 @@ const STARTER_DECKS = [
         "nameVi": "Clockwork Keeper",
         "descVi": "Đơn vị 2 Năng Lượng linh hoạt.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-046-298",
@@ -1123,7 +1231,8 @@ const STARTER_DECKS = [
         "effect": "combat_buff_2",
         "descVi": "Phản Ứng: +2 Sức Mạnh trong Giao Tranh.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "isAction": false
       },
       {
         "id": "ogn-054-298",
@@ -1138,7 +1247,9 @@ const STARTER_DECKS = [
         "nameVi": "Sunlit Guardian",
         "descVi": "Khiên & Đỡ Đòn — 3 Sức Mạnh.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-055-298",
@@ -1153,7 +1264,9 @@ const STARTER_DECKS = [
         "nameVi": "Wielder of Water",
         "descVi": "Võ sĩ 3 Năng Lượng mạnh khi đánh đơn độc.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-048-298",
@@ -1169,7 +1282,9 @@ const STARTER_DECKS = [
         "effect": "draw_2",
         "descVi": "Phép Thuật: Rút 2 lá bài.",
         "copies": 3,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": true,
+        "isAction": false
       },
       {
         "id": "ogn-063-298",
@@ -1187,7 +1302,9 @@ const STARTER_DECKS = [
         "copies": 3,
         "powerCost": {
           "calm": 1
-        }
+        },
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-049-298",
@@ -1202,7 +1319,9 @@ const STARTER_DECKS = [
         "nameVi": "Playful Phantom",
         "descVi": "Đơn vị 5 Sức Mạnh.",
         "copies": 3,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       }
     ]
   },
@@ -1227,7 +1346,9 @@ const STARTER_DECKS = [
       "desc": "Huyền Thoại (Legend) — Hệ Cuồng Nộ / Trật Tự. Chuyên đẩy tốc độ Quân Đoàn Noxus.",
       "nameVi": "Hand of Noxus (Darius)",
       "descVi": "Huyền Thoại (Legend) — Hệ Cuồng Nộ / Trật Tự. Chuyên đẩy tốc độ Quân Đoàn Noxus.",
-      "powerCost": {}
+      "powerCost": {},
+      "reaction": true,
+      "isAction": false
     },
     "champion": {
       "id": "ogn-027-298",
@@ -1245,7 +1366,9 @@ const STARTER_DECKS = [
       "descVi": "Tướng Chủ Lực (5 Năng Lượng, 5 Sức Mạnh) — Tăng Tốc, càn quét Chiến Trường!",
       "powerCost": {
         "fury": 1
-      }
+      },
+      "reaction": false,
+      "isAction": false
     },
     "cards": [
       {
@@ -1268,7 +1391,9 @@ const STARTER_DECKS = [
           "power": {
             "fury": 1
           }
-        }
+        },
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-003-298",
@@ -1283,7 +1408,9 @@ const STARTER_DECKS = [
         "nameVi": "Chemtech Enforcer",
         "descVi": "Đột Kích 2: Áp đảo khi tấn công.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-004-298",
@@ -1294,13 +1421,14 @@ const STARTER_DECKS = [
         "might": 0,
         "imageUrl": "https://cmsassets.rgpub.io/sanity/images/dsfx7636/game_data_live/95d476a1e88ff547fb846149619177bc7e3cea9f-744x1039.png?accountingTag=RB",
         "enText": "[Action] (Play on your turn or in showdowns.)\nGive a unit [Assault 3] this turn. (+3 :rb_might: while it's an attacker.)",
-        "desc": "Phản Ứng: +3 Sức Mạnh Giao Tranh.",
+        "desc": "[Action] (Dùng trong lượt bạn hoặc Showdown): Cho 1 đơn vị [Assault 3] lượt này (+3 Sức Mạnh CHỈ KHI TẤN CÔNG).",
         "nameVi": "Cleave",
-        "reaction": true,
-        "effect": "combat_buff_3",
+        "reaction": false,
+        "effect": "assault_3",
         "descVi": "Phản Ứng: +3 Sức Mạnh Giao Tranh.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "isAction": true
       },
       {
         "id": "ogn-009-298",
@@ -1318,7 +1446,9 @@ const STARTER_DECKS = [
         "copies": 4,
         "powerCost": {
           "fury": 1
-        }
+        },
+        "reaction": false,
+        "isAction": true
       },
       {
         "id": "ogn-016-298",
@@ -1333,7 +1463,9 @@ const STARTER_DECKS = [
         "nameVi": "Dangerous Duo",
         "descVi": "Đơn vị 3 Năng Lượng, 3 Sức Mạnh.",
         "copies": 4,
-        "powerCost": {}
+        "powerCost": {},
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-015-298",
@@ -1350,7 +1482,9 @@ const STARTER_DECKS = [
         "copies": 4,
         "powerCost": {
           "fury": 1
-        }
+        },
+        "reaction": false,
+        "isAction": false
       },
       {
         "id": "ogn-001-298",
@@ -1372,7 +1506,9 @@ const STARTER_DECKS = [
           "power": {
             "fury": 1
           }
-        }
+        },
+        "reaction": false,
+        "isAction": false
       }
     ]
   }
