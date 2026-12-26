@@ -186,9 +186,9 @@ function askAccelerateChoice(card) {
     const modal = document.getElementById('accelModal');
     const btnYes = document.getElementById('btnAccelYes');
     const btnNo = document.getElementById('btnAccelNo');
-    const forceAccel = STATE.tutorial.active && (STATE.tutorial.step === 2 || STATE.tutorial.step === 5);
+    const forceAccel = STATE.tutorial.active && getCurrentTutorialStep()?.expect.action === 'playChampAccel';
+    btnNo.classList.toggle('hidden', forceAccel);
     btnNo.disabled = forceAccel;
-    btnNo.title = forceAccel ? 'Trong Tutorial, hãy chọn Trả thêm Accelerate để thực hành di chuyển ngay!' : '';
     modal.classList.remove('hidden');
 
     const cleanup = (val) => {
@@ -863,6 +863,7 @@ function completeCurrentTutorialStep() {
 
   STATE.tutorial.showingExplain = true;
   clearTutorialHighlights();
+  document.getElementById('tutDimBackdrop')?.classList.add('hidden');
   document.getElementById('tutTitle').textContent = `✅ Hoàn thành bước ${STATE.tutorial.stepIdx + 1}/${lesson.steps.length}!`;
   document.getElementById('tutDesc').textContent = step.afterExplain;
   const nextBtn = document.getElementById('btnTutNext');
@@ -918,6 +919,7 @@ function advanceTutorial(toStep) {
 function exitTutorial() {
   STATE.tutorial.active = false;
   document.getElementById('tutorialBanner').classList.add('hidden');
+  document.getElementById('tutDimBackdrop')?.classList.add('hidden');
   document.getElementById('modeBadge').textContent = 'Đấu Tập 1v1';
   clearTutorialHighlights();
   updateCoachHint();
@@ -929,12 +931,17 @@ function clearTutorialHighlights() {
 
 function updateTutorialUI() {
   const banner = document.getElementById('tutorialBanner');
+  const dim = document.getElementById('tutDimBackdrop');
   clearTutorialHighlights();
   if (!STATE.tutorial.active) {
     banner.classList.add('hidden');
+    if (dim) dim.classList.add('hidden');
     return;
   }
-  if (STATE.tutorial.showingExplain) return;
+  if (STATE.tutorial.showingExplain) {
+    if (dim) dim.classList.add('hidden');
+    return;
+  }
   const lesson = RiftTutorial.LESSONS.find(l => l.id === STATE.tutorial.lessonId);
   const step = getCurrentTutorialStep();
   if (!lesson || !step) return;
@@ -944,6 +951,9 @@ function updateTutorialUI() {
   document.getElementById('tutTitle').textContent = lesson.title;
   document.getElementById('tutDesc').textContent = step.prompt;
   document.getElementById('btnTutNext').classList.add('hidden');
+
+  const showDim = Boolean(step.highlight && !step.isQuiz);
+  if (dim) dim.classList.toggle('hidden', !showDim);
 
   if (step.highlight) {
     setTimeout(() => {
@@ -1018,10 +1028,18 @@ function initUI() {
   document.getElementById('btnTutSkip').addEventListener('click', exitTutorial);
   document.getElementById('btnRewind').addEventListener('click', rewindTurn);
   document.getElementById('btnSmartHint').addEventListener('click', triggerSmartHint);
+  document.getElementById('btnHudMenu')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    document.getElementById('hudDropdown')?.classList.toggle('hidden');
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.hud-menu-wrap')) {
+      document.getElementById('hudDropdown')?.classList.add('hidden');
+    }
+  });
   document.getElementById('btnSound').addEventListener('click', (e) => {
     STATE.soundEnabled = !STATE.soundEnabled;
-    e.currentTarget.textContent = STATE.soundEnabled ? '🔊' : '🔇';
-    e.currentTarget.classList.toggle('active', STATE.soundEnabled);
+    e.currentTarget.textContent = STATE.soundEnabled ? '🔊 Âm thanh: Bật' : '🔇 Âm thanh: Tắt';
   });
   const rmBtn = document.getElementById('btnReduceMotion');
   if (rmBtn) {
@@ -1421,6 +1439,10 @@ async function onHandCardClick(cardUid) {
     }
     const res = RiftEngine.playUnit(STATE, actor, card, { payAccelerate: payAccel });
     if (!res.played) return;
+    if (Object.keys(res.paidPower || {}).length > 0 && actor === 'player') {
+      const firstDom = Object.keys(res.paidPower)[0];
+      if (DOMAINS[firstDom]) flyGhostCard(DOMAINS[firstDom].imageUrl, '#playerRunes', '#playerRuneDeckCount', 350, false);
+    }
     p.hand.splice(idx, 1);
     const label = actor === 'player' ? 'Bạn' : 'Người Chơi 2';
     addLog(
@@ -1498,6 +1520,10 @@ async function onPlayChampionClick() {
   }
   const res = RiftEngine.playUnit(STATE, actor, p.champion, { payAccelerate: payAccel });
   if (!res.played) return;
+  if (Object.keys(res.paidPower || {}).length > 0 && actor === 'player') {
+    const firstDom = Object.keys(res.paidPower)[0];
+    if (DOMAINS[firstDom]) flyGhostCard(DOMAINS[firstDom].imageUrl, '#playerRunes', '#playerRuneDeckCount', 350, false);
+  }
   p.champion.inZone = false;
   addLog(
     `👑 ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} triệu hồi Tướng Chủ Lực ${res.unit.name} (${res.unit.might} Sức Mạnh)${res.accelerated ? ' [Accelerate]' : ''}!`,
@@ -1519,7 +1545,8 @@ async function onPlayChampionClick() {
   }
   render();
   if (STATE.tutorial.active && getCurrentTutorialStep()?.expect.action === 'playChampAccel') {
-    completeCurrentTutorialStep();
+    if (res.accelerated) completeCurrentTutorialStep();
+    else triggerWrongTutorialFeedback();
   } else updateCoachHint();
 }
 
@@ -1827,6 +1854,17 @@ function renderShowdownModal() {
 function resolveShowdown() {
   const sd = STATE.showdown;
   if (!sd) return;
+  if (STATE.tutorial.active) {
+    if (STATE.tutorial.showingExplain) {
+      triggerWrongTutorialFeedback();
+      return;
+    }
+    const curStep = getCurrentTutorialStep();
+    if (curStep && curStep.expect.action === 'sdResolveWithCleave' && (sd.playerBonus || 0) < 3) {
+      triggerWrongTutorialFeedback();
+      return;
+    }
+  }
   const bf = STATE.battlefields[sd.bfIndex];
 
   const pIsAtk = sd.attacker === 'player';
@@ -2297,16 +2335,35 @@ function reconcileRunes(containerId, runes, prevRects, activeUids) {
   const container = document.getElementById(containerId);
   if (!container) return;
   const list = [];
+  let newlyExhaustedIdx = 0;
   runes.forEach(r => {
     activeUids.add(r.uid);
     const { el, isNew } = getOrCreateCardEl(r.uid, prevRects);
+    const wasExhausted = el.classList.contains('exhausted');
+    const justExhausted = r.exhausted && !wasExhausted;
+
+    // Xoay lần lượt từng lá khi trả Energy (mỗi lá trễ thêm 0.1s)
+    if (justExhausted && !STATE.reduceMotion) {
+      el.style.transitionDelay = `${newlyExhaustedIdx * 100}ms`;
+      newlyExhaustedIdx++;
+    } else {
+      el.style.transitionDelay = '0ms';
+    }
+
     el.className = `rune-chip ${r.exhausted ? 'exhausted' : ''} ${isNew && !STATE.reduceMotion ? 'card-enter' : ''}`;
     el.dataset.baseTransform = '';
-    el.title = DOMAINS[r.domain].name;
+    const dom = DOMAINS[r.domain];
+    const statusText = r.exhausted ? 'Đã dùng — Xoay ngang 90° (sẽ đứng thẳng lại đầu lượt sau)' : 'Sẵn sàng — Đứng thẳng 0° (dùng được để trả 1 Energy hoặc 1 Power)';
     if (el.dataset.renderedKind !== 'rune') {
       el.dataset.renderedKind = 'rune';
-      el.innerHTML = `<img src="${DOMAINS[r.domain].imageUrl}" alt="${DOMAINS[r.domain].name}" />`;
+      el.innerHTML = `<img src="${dom.imageUrl}" alt="${dom.name}" />`;
     }
+    attachTooltip(el, {
+      name: `Cổ Ngữ ${dom.name}`,
+      enName: `${r.domain.toUpperCase()} RUNE`,
+      imageUrl: dom.imageUrl,
+      desc: statusText
+    });
     list.push(el);
   });
   reconcileContainer(container, list);

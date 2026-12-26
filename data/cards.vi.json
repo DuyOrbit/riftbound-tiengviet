@@ -1,0 +1,178 @@
+{
+  "ogn-251-298": {
+    "name": "Loose Cannon (Jinx)",
+    "desc": "Huyền Thoại (Legend): Đầu giai đoạn Khởi Đầu, nếu bạn còn 1 lá hoặc ít hơn trên tay, rút 1 lá."
+  },
+  "ogn-030-298": {
+    "name": "Jinx — Khẩu Pháo Nổi Loạn",
+    "desc": "Tướng Chủ Lực • Tăng Tốc (Vào sân Sẵn Sàng ngay) • Đột Kích +2 Sức Mạnh khi tấn công."
+  },
+  "ogn-010-298": {
+    "name": "Legion Rearguard",
+    "desc": "Tăng Tốc: Ra sân là chiếm cứ điểm ngay."
+  },
+  "ogn-013-298": {
+    "name": "Pouty Poro (Poro Hờn Dỗi)",
+    "desc": "Đơn vị 2 Năng Lượng bền bỉ, có khả năng Phản Chiếu (Deflect)."
+  },
+  "ogn-003-298": {
+    "name": "Chemtech Enforcer",
+    "desc": "Đột Kích 2: Áp đảo khi tấn công."
+  },
+  "ogn-004-298": {
+    "name": "Cleave",
+    "desc": "[Action] (Dùng trong lượt bạn hoặc Showdown): Cho 1 đơn vị [Assault 3] lượt này (+3 Sức Mạnh CHỈ KHI TẤN CÔNG).",
+    "effect": "assault_3"
+  },
+  "ogn-009-298": {
+    "name": "Hextech Ray",
+    "desc": "Phép Thuật: Gây 3 sát thương lên địch.",
+    "effect": "dmg_3"
+  },
+  "ogn-016-298": {
+    "name": "Dangerous Duo",
+    "desc": "Đơn vị 3 Năng Lượng, 3 Sức Mạnh."
+  },
+  "ogn-015-298": {
+    "name": "Captain Farron",
+    "desc": "Thuyền Trưởng Noxus — 5 Sức Mạnh."
+  },
+  "ogn-024-298": {
+    "name": "Void Seeker",
+    "desc": "Phép Thuật: Gây 3 sát thương lên 1 đơn vị địch.",
+    "effect": "dmg_3"
+  },
+  "ogn-001-298": {
+    "name": "Blazing Scorcher",
+    "desc": "Rồng Lửa Tăng Tốc — 5 Sức Mạnh."
+  },
+  "ogn-265-298": {
+    "name": "Herald of the Arcane (Viktor)",
+    "desc": "Huyền Thoại (Legend) — Hệ Trí Tuệ / Trật Tự. Chuyên kiểm soát bàn đấu và triệu hồi quân."
+  },
+  "ogn-246-298": {
+    "name": "Viktor — Tiến Hóa Huy Hoàng",
+    "desc": "Tướng Chủ Lực: 4 Sức Mạnh. Khi triệu hồi, rút ngay 1 lá bài.",
+    "onPlay": "draw1"
+  },
+  "ogn-096-298": {
+    "name": "Watchful Sentry (Lính Gác Cảnh Giác)",
+    "desc": "Đơn vị mở màn giá rẻ, giúp rút bài khi bị hạ."
+  },
+  "ogn-103-298": {
+    "name": "Ravenbloom Student (Học Viên Hắc Đóa)",
+    "desc": "Đơn vị 2 Năng Lượng, 2 Sức Mạnh cơ bản."
+  },
+  "ogn-087-298": {
+    "name": "Lecturing Yordle",
+    "desc": "Đỡ Đòn (Tank). Khi triệu hồi: Rút 1 lá bài.",
+    "onPlay": "draw1"
+  },
+  "ogn-095-298": {
+    "name": "Stupefy",
+    "desc": "Phản Ứng: +2 Sức Mạnh lợi thế Giao Tranh.",
+    "effect": "combat_buff_2"
+  },
+  "ogn-093-298": {
+    "name": "Smoke Screen",
+    "desc": "Phản Ứng: +3 lợi thế Sức Mạnh Giao Tranh.",
+    "effect": "combat_buff_3"
+  },
+  "ogn-084-298": {
+    "name": "Eager Apprentice",
+    "desc": "Đơn vị 3 Năng Lượng, 3 Sức Mạnh hỗ trợ phép."
+  },
+  "ogn-091-298": {
+    "name": "Pit Crew (Đội Bảo Trì)",
+    "desc": "Đơn vị 3 Năng Lượng, 3 Sức Mạnh bền bỉ."
+  },
+  "ogn-099-298": {
+    "name": "Garbage Grabber (Máy Thu Gom)",
+    "desc": "Trang Bị (Gear): +2 Sức Mạnh vĩnh viễn cho 1 đơn vị của bạn.",
+    "effect": "gear_plus_2"
+  },
+  "ogn-086-298": {
+    "name": "Jeweled Colossus",
+    "desc": "Đơn vị 5 Sức Mạnh phòng thủ vững chắc."
+  },
+  "ogn-257-298": {
+    "name": "Blind Monk (Lee Sin)",
+    "desc": "Huyền Thoại (Legend) — Hệ Tĩnh Lặng / Thể Chất. Cường hóa Sức Mạnh cho đồng minh."
+  },
+  "ogn-078-298": {
+    "name": "Lee Sin — Thầy Tu Mù",
+    "desc": "Tướng Chủ Lực: 5 Sức Mạnh, Khiên (Shield) phòng thủ cực vững chắc."
+  },
+  "ogn-052-298": {
+    "name": "Stalwart Poro",
+    "desc": "Khiên (Shield) 2 Sức Mạnh."
+  },
+  "ogn-044-298": {
+    "name": "Clockwork Keeper",
+    "desc": "Đơn vị 2 Năng Lượng linh hoạt."
+  },
+  "ogn-046-298": {
+    "name": "En Garde",
+    "desc": "Phản Ứng: +2 Sức Mạnh trong Giao Tranh.",
+    "effect": "combat_buff_2"
+  },
+  "ogn-048-298": {
+    "name": "Meditation",
+    "desc": "Phép Thuật: Rút 2 lá bài.",
+    "effect": "draw_2"
+  },
+  "ogn-054-298": {
+    "name": "Sunlit Guardian",
+    "desc": "Khiên & Đỡ Đòn — 3 Sức Mạnh."
+  },
+  "ogn-055-298": {
+    "name": "Wielder of Water",
+    "desc": "Võ sĩ 3 Năng Lượng mạnh khi đánh đơn độc."
+  },
+  "ogn-063-298": {
+    "name": "Spirit's Refuge",
+    "desc": "Trang Bị: +2 Sức Mạnh vĩnh viễn.",
+    "effect": "gear_plus_2"
+  },
+  "ogn-056-298": {
+    "name": "Adaptatron (Người Máy Thích Nghi)",
+    "desc": "Đơn vị 4 Năng Lượng, 3 Sức Mạnh mạnh khi Chinh Phục."
+  },
+  "ogn-049-298": {
+    "name": "Playful Phantom",
+    "desc": "Đơn vị 5 Sức Mạnh."
+  },
+  "ogn-247-298": {
+    "name": "Daughter of the Void (Kai'Sa)",
+    "desc": "Huyền Thoại (Legend) Tier 1 — Hệ Cuồng Nộ / Trí Tuệ. Chuyên dùng phép thuật kiểm soát và kết liễu."
+  },
+  "ogn-039-298": {
+    "name": "Kai'Sa — Ái Nữ Hư Không",
+    "desc": "Tướng Chủ Lực (4 Năng Lượng, 4 Sức Mạnh) — Tăng Tốc, ra sân tấn công ngay!"
+  },
+  "ogn-255-298": {
+    "name": "Nine-Tailed Fox (Ahri)",
+    "desc": "Huyền Thoại (Legend) — Hệ Tĩnh Lặng / Trí Tuệ. Làm suy yếu kẻ địch tấn công Chiến Trường của bạn."
+  },
+  "ogn-119-298": {
+    "name": "Ahri — Hồ Ly Chín Đuôi",
+    "desc": "Tướng Chủ Lực (3 Năng Lượng, 3 Sức Mạnh) — Triệu hồi sớm, rút 1 lá bài.",
+    "onPlay": "draw1"
+  },
+  "ogn-259-298": {
+    "name": "Unforgiven (Yasuo)",
+    "desc": "Huyền Thoại (Legend) — Hệ Tĩnh Lặng / Hỗn Loạn. Chuyên cơ động và giao tranh tay đôi."
+  },
+  "ogn-076-298": {
+    "name": "Yasuo — Kẻ Bất Dung Thứ",
+    "desc": "Tướng Chủ Lực (6 Năng Lượng, 6 Sức Mạnh) — Tăng Tốc, ra sân là chém ngay!"
+  },
+  "ogn-253-298": {
+    "name": "Hand of Noxus (Darius)",
+    "desc": "Huyền Thoại (Legend) — Hệ Cuồng Nộ / Trật Tự. Chuyên đẩy tốc độ Quân Đoàn Noxus."
+  },
+  "ogn-027-298": {
+    "name": "Darius — Đại Tướng Noxus",
+    "desc": "Tướng Chủ Lực (5 Năng Lượng, 5 Sức Mạnh) — Tăng Tốc, càn quét Chiến Trường!"
+  }
+}

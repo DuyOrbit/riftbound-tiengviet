@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Riftbound Tiếng Việt — Bàn Đấu &amp; Tutorial</title>
-  <link rel="stylesheet" href="style.css" />
+  <title>RIFT ARENA VN — Đấu Trường Thẻ Bài Tiếng Việt</title>
+  <link rel="stylesheet" href="css/main.css" />
 </head>
 <body>
   <!-- SLIM TOP HUD BAR -->
   <header class="hud-bar">
     <div class="hud-left">
-      <span class="brand-gem">✦</span>
-      <span class="brand-title">RIFTBOUND <span class="badge-vi">VI</span></span>
+      <span class="brand-logo-hex" aria-hidden="true">⬡</span>
+      <span class="brand-title">RIFT ARENA <span class="badge-vi">VN</span></span>
       <span class="mode-pill" id="modeBadge">Đấu Tập 1v1</span>
     </div>
 
@@ -28,26 +28,40 @@
     </div>
 
     <div class="hud-right">
-      <select class="hud-select" id="reactionModeSelect" title="Công tắc hỏi Phản Ứng (Reaction Prompt)">
-        <option value="auto" selected>⚡ Hỏi phản ứng: Tự động</option>
-        <option value="always">⚡ Hỏi phản ứng: Luôn hỏi</option>
-        <option value="off">⚡ Hỏi phản ứng: Tắt</option>
-      </select>
-      <select class="hud-select" id="aiSpeedSelect" title="Tốc độ lượt của máy AI">
-        <option value="step" selected>🤖 Máy: Từng bước</option>
-        <option value="slow">🤖 Máy: Chậm (2.5s)</option>
-        <option value="med">🤖 Máy: Vừa (1.2s)</option>
-      </select>
       <button class="hud-btn btn-hint" id="btnSmartHint" title="Chỉ cho bạn nước đi tốt nhất tiếp theo">✨ Gợi Ý</button>
       <button class="hud-btn" id="btnRewind" title="Hoàn tác nước đi vừa rồi">↩ Hoàn Tác</button>
-      <button class="hud-btn active" id="btnSound" title="Bật/Tắt hiệu ứng âm thanh">🔊</button>
-      <button class="hud-btn" id="btnReduceMotion" title="Giảm hiệu ứng chuyển động">✨ Hiệu ứng: Bật</button>
       <button class="hud-btn btn-tut" id="btnStartTutorial">🎓 Tutorial</button>
-      <button class="hud-btn" id="btnGuide">📖 Luật</button>
       <button class="hud-btn" id="btnToggleLog">📜 Nhật Ký</button>
-      <button class="hud-btn" id="btnNewGame">🔄 Bộ Bài</button>
+      <div class="hud-menu-wrap">
+        <button class="hud-btn" id="btnHudMenu">⚙️ Menu ▾</button>
+        <div class="hud-dropdown hidden" id="hudDropdown">
+          <div class="hud-dd-row">
+            <label>Phản ứng:</label>
+            <select class="hud-select" id="reactionModeSelect">
+              <option value="auto" selected>Tự động</option>
+              <option value="always">Luôn hỏi</option>
+              <option value="off">Tắt</option>
+            </select>
+          </div>
+          <div class="hud-dd-row">
+            <label>Tốc độ máy:</label>
+            <select class="hud-select" id="aiSpeedSelect">
+              <option value="step" selected>Từng bước</option>
+              <option value="slow">Chậm (2.5s)</option>
+              <option value="med">Vừa (1.2s)</option>
+            </select>
+          </div>
+          <button class="hud-dd-btn" id="btnSound">🔊 Âm thanh: Bật</button>
+          <button class="hud-dd-btn" id="btnReduceMotion">✨ Hiệu ứng: Bật</button>
+          <button class="hud-dd-btn" id="btnGuide">📖 Luật &amp; Từ Điển</button>
+          <button class="hud-dd-btn" id="btnNewGame">🔄 Về Sảnh / Đổi Bộ Bài</button>
+        </div>
+      </div>
     </div>
   </header>
+
+  <!-- TUTORIAL SPOTLIGHT DIM BACKDROP -->
+  <div class="tut-dim-backdrop hidden" id="tutDimBackdrop"></div>
 
   <!-- FLOATING PHASE / VFX BANNER -->
   <div class="vfx-banner hidden" id="vfxBanner">
@@ -105,15 +119,20 @@
 
   <!-- MAIN TABLETOP PLAYMAT -->
   <div class="table-wrapper">
-    <!-- LEFT VERTICAL SCORE TRACK (0 -> 8) -->
+    <!-- LEFT VERTICAL SCORE TRACK (0 -> 8, ESPORT NEON) -->
     <aside class="score-track-col" id="scoreTrackCol" title="Thanh Điểm Chiến Thắng (0 → 8)">
       <div class="st-header">ĐIỂM</div>
+      <div class="st-scoreboard">
+        <span class="st-val-player" id="stValPlayer">0</span>
+        <span class="st-sep">:</span>
+        <span class="st-val-ai" id="stValAi">0</span>
+      </div>
       <div class="st-nodes" id="scoreTrackNodes">
         <!-- 8 down to 0 rendered by JS -->
       </div>
       <div class="st-legend">
-        <span class="dot-player"></span>Bạn
-        <span class="dot-ai"></span>AI
+        <span><span class="dot-player"></span>Bạn</span>
+        <span><span class="dot-ai"></span>AI</span>
       </div>
     </aside>
 
@@ -206,13 +225,20 @@
       </section>
     </main>
 
-    <!-- RIGHT COLLAPSIBLE LOG DRAWER -->
+    <!-- RIGHT COLLAPSIBLE LOG & CHAT DRAWER -->
     <aside class="log-drawer hidden" id="logDrawer">
       <div class="drawer-header">
-        <span>📜 Nhật Ký Trận Đấu</span>
+        <span>📜 Nhật Ký &amp; Chat</span>
         <button class="btn-close" id="btnCloseLog">✕</button>
       </div>
       <div class="log-list" id="logList"></div>
+      <div class="chat-box">
+        <div class="chat-messages" id="chatMessages"></div>
+        <div class="chat-input-row">
+          <input type="text" id="chatInput" class="db-input" placeholder="Nhắn tin..." style="min-width:0; padding:5px 8px; font-size:0.78rem;" />
+          <button class="btn btn-primary btn-sm" id="btnSendChat">Gửi</button>
+        </div>
+      </div>
     </aside>
   </div>
 
@@ -220,8 +246,8 @@
   <div class="lobby-screen" id="lobbyScreen">
     <nav class="lobby-nav">
       <div class="lobby-brand">
-        <span class="brand-gem">✦</span>
-        <span class="brand-title">RIFTBOUND <span class="badge-vi">TIẾNG VIỆT</span></span>
+        <span class="brand-logo-hex">⬡</span>
+        <span class="brand-title">RIFT ARENA <span class="badge-vi">VN</span></span>
       </div>
       <div class="lobby-nav-tabs">
         <button class="lobby-tab active" id="navPlay" data-tab="play">Sảnh Chơi</button>
@@ -259,8 +285,15 @@
         <div class="mode-card mode-pvp" id="cardModePvP">
           <div class="mode-tag purple">CHƠI CÙNG BẠN BÈ</div>
           <h3>👥 Đấu 1v1 Với Bạn Bè</h3>
-          <p>Chế độ 2 Người Chơi (Pass &amp; Play): Bạn và bạn bè chọn 2 bộ bài khác nhau. Tự động che bài trên tay mỗi khi chuyển lượt!</p>
-          <button class="btn btn-purple" style="margin-top:auto;">Tạo Trận 2 Người ➔</button>
+          <p>Chế độ 2 Người Chơi Online (Mã Phòng) hoặc Chung Máy (Pass &amp; Play). Tự động che bài trên tay!</p>
+          <button class="btn btn-purple" style="margin-top:auto;">Tạo / Vào Phòng ➔</button>
+        </div>
+
+        <div class="mode-card" id="cardModeGoldfish" style="border-color:rgba(0, 255, 157, 0.45);">
+          <div class="mode-tag" style="background:rgba(0,255,157,0.16); color:#00ff9d;">TẬP COMBO 1 MÌNH</div>
+          <h3>🎯 Goldfish (Tập Đánh Solo)</h3>
+          <p>Luyện rút bài, xoay Cổ Ngữ, test combo bộ bài một mình không bị máy làm phiền!</p>
+          <button class="btn btn-outline" style="margin-top:auto; border-color:#00ff9d; color:#00ff9d;">Vào Tập Goldfish ➔</button>
         </div>
       </div>
 
@@ -589,9 +622,12 @@
 
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="cards.js"></script>
-  <script src="engine.js"></script>
-  <script src="tutorial.js"></script>
-  <script src="online.js"></script>
-  <script src="game.js"></script>
+  <script src="js/core/engine.js"></script>
+  <script src="js/core/cards-loader.js"></script>
+  <script src="js/ui/vfx.js"></script>
+  <script src="js/modes/tutorial.js"></script>
+  <script src="js/modes/online.js"></script>
+  <script src="js/deck/deckbuilder.js"></script>
+  <script src="js/main.js"></script>
 </body>
 </html>
