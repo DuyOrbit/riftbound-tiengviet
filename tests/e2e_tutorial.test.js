@@ -83,7 +83,7 @@ function detectBrowserExecutable() {
     const runeBox = await page.locator('#playerRunes .rune-chip').first().boundingBox();
     const runeStripBox = await page.locator('#playerRuneStrip').boundingBox();
     const handBox = await page.locator('.hand-dock').boundingBox();
-    assert.ok(runeBox.width >= 52 && runeBox.height >= 74, `Rune quá nhỏ: ${runeBox.width}x${runeBox.height}`);
+    assert.ok(runeBox.width >= 44 && runeBox.height >= 64, `Rune quá nhỏ: ${runeBox.width}x${runeBox.height}`);
     assert.ok(runeStripBox.y + runeStripBox.height <= handBox.y + 4, `Hàng Rune (${runeStripBox.y + runeStripBox.height}) bị đè lên tay bài (${handBox.y})!`);
     console.log(`✅ PASS E2E-0B: Rune kích thước ${Math.round(runeBox.width)}x${Math.round(runeBox.height)}px, không che tay bài ở 1366x768`);
 

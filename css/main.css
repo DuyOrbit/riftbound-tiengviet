@@ -357,6 +357,10 @@ html, body {
 }
 .db-deck-row:hover { background: rgba(232, 64, 87, 0.2); }
 
+body.in-lobby .hud-bar {
+  display: none !important;
+}
+
 /* SLIM TOP HUD BAR (KHÔNG XUỐNG DÒNG Ở 1366px) */
 .hud-bar {
   height: 44px;
@@ -790,36 +794,39 @@ html, body {
 .dot-player { background: var(--cyan); }
 .dot-ai { background: var(--red); }
 
-/* MAIN PLAYMAT */
+/* MAIN PLAYMAT — CSS GRID CHIA CHIỀU CAO CỐ ĐỊNH, KHÔNG BAO GIỜ CHỒNG ĐÈ */
 .playmat {
   flex: 1;
-  display: flex;
-  flex-direction: column;
-  padding: 8px 12px 0;
-  gap: 6px;
+  display: grid;
+  grid-template-rows: minmax(0, 1.0fr) minmax(0, 1.35fr) minmax(0, 1.25fr) clamp(88px, 16vh, 136px);
+  padding: 6px 10px 0;
+  gap: 5px;
   overflow: hidden;
   position: relative;
+  min-height: 0;
 }
 
 .mat-half {
   display: grid;
-  grid-template-columns: 168px 1fr 168px;
-  gap: 8px;
+  grid-template-columns: clamp(132px, 12vw, 168px) minmax(0, 1fr) clamp(136px, 12vw, 168px);
+  gap: 7px;
   min-height: 0;
+  overflow: hidden;
 }
 
-.opp-half { flex: 0.95; }
-.player-half { flex: 1.05; }
+.opp-half, .player-half { height: 100%; min-height: 0; }
 
 .mat-flank {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   align-items: center;
   justify-content: center;
   background: var(--bg-zone);
   border: 1px solid var(--border-dim);
   border-radius: 10px;
-  padding: 5px;
+  padding: 4px;
+  min-height: 0;
+  overflow: hidden;
 }
 
 .right-flank {
@@ -828,8 +835,8 @@ html, body {
 }
 
 .mat-slot {
-  width: 74px;
-  height: 104px;
+  width: clamp(54px, 7.2vh, 74px);
+  height: clamp(74px, 10vh, 104px);
   border: 1px dashed rgba(200, 155, 60, 0.35);
   border-radius: 7px;
   display: flex;
@@ -840,10 +847,16 @@ html, body {
 }
 
 .mat-center {
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 4px;
   min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.player-half .mat-center {
+  grid-template-rows: minmax(0, 1fr) auto;
 }
 
 .opp-top-strip {
@@ -853,9 +866,10 @@ html, body {
   background: rgba(8, 16, 32, 0.8);
   border: 1px solid var(--border-dim);
   border-radius: 8px;
-  padding: 4px 10px;
-  gap: 10px;
-  min-height: 54px;
+  padding: 3px 10px;
+  gap: 8px;
+  min-height: clamp(38px, 6vh, 54px);
+  overflow: hidden;
 }
 
 .player-rune-strip {
@@ -865,9 +879,10 @@ html, body {
   background: rgba(8, 16, 32, 0.88);
   border: 1px solid rgba(200, 155, 60, 0.35);
   border-radius: 9px;
-  padding: 5px 12px;
-  gap: 4px;
-  min-height: 102px;
+  padding: 3px 10px;
+  gap: 2px;
+  min-height: clamp(72px, 12.2vh, 102px);
+  overflow: hidden;
 }
 
 .opp-meta, .rune-info {
@@ -1032,10 +1047,11 @@ html, body {
   border-radius: 8px;
   padding: 4px 6px;
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   gap: 5px;
   align-items: center;
-  align-content: center;
+  overflow-x: auto;
+  overflow-y: hidden;
   position: relative;
 }
 
@@ -1049,28 +1065,31 @@ html, body {
   pointer-events: none;
 }
 
-/* RUNES (TO RÕ 56x78px CHO BẠN, 36x50px CHO ĐỐI THỦ) */
+/* RUNES (CO THEO CHIỀU CAO MÀN HÌNH, KHÔNG ĐÈ TAY BÀI) */
 .rune-list {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   align-items: center;
-  min-height: 80px;
+  min-height: clamp(54px, 9.5vh, 80px);
   overflow-x: auto;
+  overflow-y: hidden;
   padding: 2px 6px;
 }
 
 .mini-runes {
   display: flex;
-  gap: 6px;
+  gap: 5px;
   align-items: center;
-  min-height: 52px;
+  min-height: clamp(34px, 5.5vh, 52px);
+  overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .rune-chip {
-  width: 56px;
-  min-width: 56px;
-  height: 78px;
-  border-radius: 7px;
+  width: clamp(36px, 6.6vh, 56px);
+  min-width: clamp(36px, 6.6vh, 56px);
+  height: clamp(50px, 9.2vh, 78px);
+  border-radius: 6px;
   overflow: hidden;
   border: 2px solid rgba(200, 155, 60, 0.65);
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.5);
@@ -1079,9 +1098,9 @@ html, body {
 }
 
 .mini-runes .rune-chip {
-  width: 36px;
-  min-width: 36px;
-  height: 50px;
+  width: clamp(24px, 4vh, 36px);
+  min-width: clamp(24px, 4vh, 36px);
+  height: clamp(34px, 5.5vh, 50px);
   border-width: 1px;
 }
 
@@ -1090,38 +1109,39 @@ html, body {
 .rune-chip.exhausted {
   opacity: 0.78;
   transform: rotate(90deg);
-  margin: 0 12px;
+  margin: 0 10px;
   border-color: rgba(141, 162, 192, 0.6);
 }
 
 .mini-runes .rune-chip.exhausted {
-  margin: 0 8px;
+  margin: 0 6px;
 }
 
-/* FLOATING HAND DOCK */
+/* FLOATING HAND DOCK (NẰM TRONG HÀNG GRID RIÊNG, KHÔNG CHE RUNE & NÚT KẾT THÚC LƯỢT) */
 .hand-dock {
-  height: 126px;
-  min-height: 126px;
+  height: 100%;
+  min-height: 0;
   display: flex;
   align-items: flex-end;
   justify-content: center;
   padding: 2px 10px 4px;
   background: linear-gradient(transparent, rgba(4, 9, 18, 0.95) 40%);
   overflow-x: auto;
+  overflow-y: hidden;
 }
 
 .hand-cards {
   display: flex;
   gap: 6px;
   align-items: flex-end;
-  padding-top: 12px;
+  padding-top: 6px;
 }
 
-/* CARDS (REAL ARTWORK) */
+/* CARDS (CO THEO CHIỀU CAO MÀN HÌNH BẰNG CLAMP & VH) */
 .card {
-  width: 88px;
-  min-width: 88px;
-  height: 120px;
+  width: clamp(56px, 9.8vh, 88px);
+  min-width: clamp(56px, 9.8vh, 88px);
+  height: clamp(78px, 13.6vh, 120px);
   background: #0e1c36;
   border: 2px solid var(--border-dim);
   border-radius: 8px;
@@ -1373,9 +1393,9 @@ html, body {
 }
 
 .card.mini {
-  width: 72px;
-  min-width: 72px;
-  height: 100px;
+  width: clamp(46px, 7.6vh, 72px);
+  min-width: clamp(46px, 7.6vh, 72px);
+  height: clamp(64px, 10.6vh, 100px);
 }
 
 /* RIGHT LOG DRAWER */

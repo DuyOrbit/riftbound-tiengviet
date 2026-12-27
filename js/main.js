@@ -758,6 +758,7 @@ function startTutorialLesson(lessonId) {
   document.getElementById('logList').innerHTML = '';
   document.getElementById('deckModal').classList.add('hidden');
   document.getElementById('lobbyScreen').classList.add('hidden');
+  document.body.classList.remove('in-lobby');
   document.getElementById('modeBadge').textContent = `🎓 Tutorial Bài ${lessonId}/5`;
   setPhase('ACTION');
   render();
@@ -1019,10 +1020,12 @@ function initUI() {
   });
   document.getElementById('btnNewGame').addEventListener('click', () => {
     document.getElementById('lobbyScreen').classList.remove('hidden');
+    document.body.classList.add('in-lobby');
   });
   document.getElementById('btnPlayAgain').addEventListener('click', () => {
     document.getElementById('gameOverModal').classList.add('hidden');
     document.getElementById('lobbyScreen').classList.remove('hidden');
+    document.body.classList.add('in-lobby');
   });
   document.getElementById('btnEndTurn').addEventListener('click', () => {
     if (!isTutorialActionAllowed('endTurn')) {
@@ -1133,6 +1136,7 @@ function startGame(playerDeckId, opponentDeckId = null, mode = 'ai') {
   document.getElementById('logList').innerHTML = '';
   document.getElementById('deckModal').classList.add('hidden');
   document.getElementById('lobbyScreen').classList.add('hidden');
+  document.body.classList.remove('in-lobby');
   document.getElementById('tutorialBanner').classList.add('hidden');
   document.getElementById('modeBadge').textContent = mode === 'online'
     ? (ONLINE.role === 'host' ? `🌐 Online (${ONLINE.roomCode})` : '🌐 Online (Khách)')
