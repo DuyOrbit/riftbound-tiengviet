@@ -701,6 +701,9 @@ function startTutorialLesson(lessonId) {
   STATE.gameOver = false;
   STATE.selectedUnitUid = null;
   STATE.pendingCardTarget = null;
+  // Luật #1: Sau mỗi combat, hồi toàn bộ damage của mọi unit!
+  RiftEngine.healAllUnits(STATE);
+
   STATE.showdown = null;
   STATE.history = [];
   STATE.tutorial = { active: true, lessonId, stepIdx: 0, showingExplain: false, step: 0 };
@@ -1171,6 +1174,9 @@ function startGame(playerDeckId, opponentDeckId = null, mode = 'ai') {
   STATE.gameOver = false;
   STATE.selectedUnitUid = null;
   STATE.pendingCardTarget = null;
+  // Luật #1: Sau mỗi combat, hồi toàn bộ damage của mọi unit!
+  RiftEngine.healAllUnits(STATE);
+
   STATE.showdown = null;
   STATE.history = [];
   STATE.tutorial = { active: false, step: 0 };
@@ -1269,8 +1275,7 @@ async function startTurn(who) {
   STATE.selectedUnitUid = null;
   STATE.pendingCardTarget = null;
   const p = STATE[who];
-  p.conqueredThisTurn = {};
-  p.scoredBattlefieldsThisTurn = {};
+  RiftEngine.resetTurnScoring(STATE);
 
   const label = who === 'player' ? 'BẠN' : 'AI';
   addLog(`━━━ Lượt ${STATE.turn} — Lượt của ${label} ━━━`, who === 'player' ? 'log-player' : 'log-ai');
@@ -1363,8 +1368,7 @@ async function endTurn(who) {
   setPhase('ENDING');
   STATE.selectedUnitUid = null;
   STATE.pendingCardTarget = null;
-  getAllUnitsOf('player').forEach(u => (u.damage = 0));
-  getAllUnitsOf('ai').forEach(u => (u.damage = 0));
+  RiftEngine.healAllUnits(STATE);
   render();
   await sleep(200);
 
@@ -1503,6 +1507,9 @@ async function onHandCardClick(cardUid) {
       render();
     } else if (card.reaction) {
       setCoach(`⚡ "${card.name}" là Phép Phản Ứng — hãy dùng trong cửa sổ Giao Tranh (Showdown)!`);
+    } else {
+      setCoach(`⚠️ Lá "${card.name}" hiện chưa hỗ trợ hiệu ứng tự động — chưa trừ tài nguyên!`);
+      return;
     }
   } else if (card.type === 'gear') {
     const isDeploy = /\[Deploy\]/i.test(card.enText || '');
@@ -1711,7 +1718,7 @@ function onBattlefieldClick(bfIndex) {
   addLog(`🏃 ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} đưa ${movedNames.join(', ')} cùng tiến vào ${bf.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
   playSfx('move');
 
-  if (triggersShowdown) {
+  if (triggersShowdown || (!STATE.tutorial.active && bf.owner !== actor)) {
     openShowdown(bfIndex, actor);
     if (STATE.tutorial.active && getCurrentTutorialStep()?.expect.action === 'clickBf') {
       completeCurrentTutorialStep();
@@ -1749,50 +1756,17 @@ function conquerBattlefield(bfIndex, who) {
 }
 
 // --- SHOWDOWN ---
-// --- OFFICIAL RIFTBOUND SHOWDOWN & COMBAT TRADING ---
+// --- OFFICIAL RIFTBOUND SHOWDOWN & COMBAT TRADING (DELEGATES TO RiftEngine) ---
 function getUnitCombatMight(u, isAttacker) {
-  let m = u.might || 0;
-  const txt = (u.enText || '') + ' ' + (u.desc || '');
-  if (isAttacker) {
-    const am = txt.match(/\[Assault\s*(\d+)?\]/i);
-    if (am) m += am[1] ? parseInt(am[1], 10) : 1;
-  } else {
-    const sm = txt.match(/\[Shield\s*(\d+)?\]/i);
-    if (sm) m += sm[1] ? parseInt(sm[1], 10) : 1;
-  }
-  return m;
+  return RiftEngine.getUnitCombatMight(u, isAttacker);
 }
 
 function isTankUnit(u) {
-  return /\[Tank\]|Đỡ Đòn/i.test((u.enText || '') + ' ' + (u.desc || ''));
+  return RiftEngine.isOwnTank(u);
 }
 
-function simulateDamageAssignment(units, totalDamage, priorityUid = null) {
-  // Official Riftbound rule: Tank units MUST be assigned lethal damage first!
-  const ordered = [...units].sort((a, b) => {
-    const ta = isTankUnit(a) ? 0 : 1;
-    const tb = isTankUnit(b) ? 0 : 1;
-    if (ta !== tb) return ta - tb;
-    if (priorityUid && a.uid === priorityUid) return -1;
-    if (priorityUid && b.uid === priorityUid) return 1;
-    return 0;
-  });
-
-  let pool = totalDamage;
-  const result = {};
-  for (const u of ordered) {
-    const hpLeft = Math.max(1, u.might - (u.damage || 0));
-    if (pool >= hpLeft) {
-      result[u.uid] = { assigned: hpLeft, dead: true };
-      pool -= hpLeft;
-    } else if (pool > 0) {
-      result[u.uid] = { assigned: pool, dead: false };
-      pool = 0;
-    } else {
-      result[u.uid] = { assigned: 0, dead: false };
-    }
-  }
-  return result;
+function simulateDamageAssignment(units, totalDamage, priorityUid = null, isAttacker = false) {
+  return RiftEngine.simulateDamageAssignment(units, totalDamage, isAttacker, priorityUid);
 }
 
 function openShowdown(bfIndex, attacker) {
@@ -1824,8 +1798,8 @@ function renderShowdownModal() {
   const pMight = bf.playerUnits.reduce((s, u) => s + getUnitCombatMight(u, pIsAtk), 0) + sd.playerBonus + pDefBonus;
   const aMight = bf.aiUnits.reduce((s, u) => s + getUnitCombatMight(u, !pIsAtk), 0) + sd.aiBonus + aDefBonus;
 
-  const aiOutcome = simulateDamageAssignment(bf.aiUnits, pMight, sd.priorityTargetUid);
-  const plOutcome = simulateDamageAssignment(bf.playerUnits, aMight, null);
+  const aiOutcome = simulateDamageAssignment(bf.aiUnits, pMight, sd.priorityTargetUid, !pIsAtk);
+  const plOutcome = simulateDamageAssignment(bf.playerUnits, aMight, null, pIsAtk);
 
   document.getElementById('sdPlayerMight').textContent = pMight + (sd.playerBonus ? ` (+${sd.playerBonus} Phản Ứng)` : '');
   document.getElementById('sdAiMight').textContent = aMight + (sd.aiBonus ? ` (+${sd.aiBonus} Phản Ứng)` : '');
@@ -1961,8 +1935,8 @@ async function resolveShowdown() {
     STATE.animating = false;
   }
 
-  const aiOutcome = simulateDamageAssignment(bf.aiUnits, pDmg, sd.priorityTargetUid);
-  const plOutcome = simulateDamageAssignment(bf.playerUnits, aDmg, null);
+  const aiOutcome = simulateDamageAssignment(bf.aiUnits, pDmg, sd.priorityTargetUid, !pIsAtk);
+  const plOutcome = simulateDamageAssignment(bf.playerUnits, aDmg, null, pIsAtk);
 
   const bfEl = document.querySelector(`#battlefieldsRow .battlefield-card:nth-child(${sd.bfIndex + 1})`);
   const survAI = [];
@@ -1999,6 +1973,9 @@ async function resolveShowdown() {
     RiftEngine.syncBattlefieldControl(bf);
     addLog('💥 Hai bên Trade đổi mạng 1-1! Không ai kiểm soát Chiến Trường.', 'log-combat');
   }
+
+  // Luật #1: Sau mỗi combat, hồi toàn bộ damage của mọi unit!
+  RiftEngine.healAllUnits(STATE);
 
   STATE.showdown = null;
   document.getElementById('showdownModal').classList.add('hidden');

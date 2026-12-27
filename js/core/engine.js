@@ -87,8 +87,106 @@
     return {
       moved: true,
       unit: loc.unit,
-      triggersShowdown: oppLane.length > 0
+      triggersShowdown: oppLane.length > 0,
+      opensShowdown: oppLane.length > 0 || bf.owner !== actor,
+      isCombat: oppLane.length > 0
     };
+  }
+
+  // Luật #1: Hồi toàn bộ damage của mọi unit (sau mỗi combat & cuối lượt)
+  function healAllUnits(state) {
+    ['player', 'ai'].forEach(who => {
+      (state[who].base || []).forEach(u => { u.damage = 0; });
+      (state.battlefields || []).forEach(bf => {
+        getLane(bf, who).forEach(u => { u.damage = 0; });
+      });
+    });
+  }
+
+  // Luật #5: Reset scoredBattlefieldsThisTurn và conqueredThisTurn của CẢ HAI người mỗi đầu lượt
+  function resetTurnScoring(state) {
+    ['player', 'ai'].forEach(who => {
+      if (!state[who]) return;
+      state[who].scoredBattlefieldsThisTurn = {};
+      state[who].conqueredThisTurn = {};
+    });
+  }
+
+  // Luật #3: Chỉ tính keyword của CHÍNH LÁ ĐÓ — không tính "Give/Other units have [X]" (sửa lỗi Captain Farron!)
+  function getOwnKeywordValue(unit, keyword) {
+    const txt = (unit.enText || '');
+    const lines = txt.split(/\r?\n/);
+    const re = new RegExp(`\\[${keyword}(?:\\s*(\\d+))?\\]`, 'i');
+    for (const rawLine of lines) {
+      const line = rawLine.trim();
+      const m = line.match(re);
+      if (!m) continue;
+      // Kiểm tra phần trước keyword: nếu có "have/has/gain/gains/give/other" thì là buff cho lá khác, KHÔNG phải keyword của chính nó!
+      const before = line.slice(0, m.index).toLowerCase();
+      if (/\b(have|has|gain|gains|give|gives|other|friendly|units?)\b/.test(before)) continue;
+      return m[1] ? parseInt(m[1], 10) : 1;
+    }
+    return 0;
+  }
+
+  function isOwnTank(unit) {
+    return getOwnKeywordValue(unit, 'Tank') > 0;
+  }
+
+  // Luật #2: Might trong combat (gồm Assault khi công, Shield khi thủ, buff tạm) — dùng làm cả sát thương lẫn ngưỡng chết!
+  function getUnitCombatMight(unit, isAttacker, tempBonus = 0) {
+    let m = (unit.might || 0) + (tempBonus || 0);
+    if (isAttacker) m += getOwnKeywordValue(unit, 'Assault');
+    else m += getOwnKeywordValue(unit, 'Shield');
+    return Math.max(0, m);
+  }
+
+  // Luật #2 & #9: Chia sát thương dùng ngưỡng chết = Combat Might, bắt buộc Tank trước, hỗ trợ thứ tự người chơi chọn
+  function simulateDamageAssignment(units, totalDamage, isAttacker = false, priorityOrder = []) {
+    const prioList = Array.isArray(priorityOrder) ? priorityOrder : (priorityOrder ? [priorityOrder] : []);
+    const ordered = [...units].sort((a, b) => {
+      const ta = isOwnTank(a) ? 0 : 1;
+      const tb = isOwnTank(b) ? 0 : 1;
+      if (ta !== tb) return ta - tb;
+      const pa = prioList.indexOf(a.uid);
+      const pb = prioList.indexOf(b.uid);
+      if (pa !== -1 && pb !== -1) return pa - pb;
+      if (pa !== -1) return -1;
+      if (pb !== -1) return 1;
+      return 0;
+    });
+
+    let pool = totalDamage;
+    const result = {};
+    for (const u of ordered) {
+      const combatMight = getUnitCombatMight(u, isAttacker);
+      const hpLeft = Math.max(1, combatMight - (u.damage || 0));
+      if (pool >= hpLeft) {
+        result[u.uid] = { assigned: hpLeft, dead: true, combatMight };
+        pool -= hpLeft;
+      } else if (pool > 0) {
+        result[u.uid] = { assigned: pool, dead: false, combatMight };
+        pool = 0;
+      } else {
+        result[u.uid] = { assigned: 0, dead: false, combatMight };
+      }
+    }
+    return result;
+  }
+
+  // Luật #8: Kiểm tra hợp lệ bộ bài (>= 40 lá tính cả Chosen Champion, tối đa 3 bản mỗi tên)
+  function validateDeck(deck) {
+    const errors = [];
+    const mainCount = (deck.cards || []).reduce((s, c) => s + (c.copies || 1), 0);
+    const totalCount = mainCount + (deck.champion ? 1 : 0);
+    if (totalCount < 40) errors.push(`Deck ${deck.id} chỉ có ${totalCount} lá (tối thiểu 40 tính cả Chosen Champion).`);
+    const byName = {};
+    (deck.cards || []).forEach(c => {
+      const n = (c.enName || c.name || c.id).toLowerCase();
+      byName[n] = (byName[n] || 0) + (c.copies || 1);
+      if (byName[n] > 3) errors.push(`Deck ${deck.id}: lá "${c.enName || c.name}" vượt quá 3 bản (${byName[n]}).`);
+    });
+    return { valid: errors.length === 0, totalCount, errors };
   }
 
   // Luật Di Chuyển về Căn Cứ (Core Rules):
@@ -232,18 +330,31 @@
     return { ok: true };
   }
 
-  // Luật Burn Out (Hết Bộ Bài Chính):
-  // Nếu phải rút bài khi mainDeck rỗng -> đối thủ +1 điểm, xào Mộ (trash) lại thành mainDeck rồi rút.
+  // Luật #6 Burn Out (Hết Bộ Bài Chính):
+  // Thứ tự chuẩn Core Rules: xào trash vào mainDeck -> đối thủ +1 điểm -> kiểm tra thắng -> nếu chưa thắng mới rút!
   function drawCardWithBurnOut(state, who) {
     const p = state[who];
-    const opp = state[getOpponent(who)];
+    const oppKey = getOpponent(who);
+    const opp = state[oppKey];
     let burnOut = false;
+    let winner = null;
 
     if (p.mainDeck.length === 0) {
       burnOut = true;
-      opp.points += 1;
       if (p.trash.length > 0) {
-        p.mainDeck.push(...p.trash.splice(0, p.trash.length));
+        const recycled = p.trash.splice(0, p.trash.length);
+        for (let i = recycled.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [recycled[i], recycled[j]] = [recycled[j], recycled[i]];
+        }
+        p.mainDeck.push(...recycled);
+      }
+      opp.points += 1;
+      const goal = state.winPoints || 8;
+      if (opp.points >= goal && opp.points > p.points) {
+        state.gameOver = true;
+        winner = oppKey;
+        return { drawnCard: null, burnOut, winner };
       }
     }
 
@@ -252,7 +363,7 @@
       drawnCard = p.mainDeck.pop();
       p.hand.push(drawnCard);
     }
-    return { drawnCard, burnOut };
+    return { drawnCard, burnOut, winner };
   }
 
   function mergePowerCosts(a = {}, b = {}) {
@@ -462,6 +573,13 @@
     removeUnitFromBoard,
     moveUnitToBattlefield,
     moveUnitToBase,
+    healAllUnits,
+    resetTurnScoring,
+    getOwnKeywordValue,
+    isOwnTank,
+    getUnitCombatMight,
+    simulateDamageAssignment,
+    validateDeck,
     scoreHoldPhase,
     scoreConquer,
     channelRunes,

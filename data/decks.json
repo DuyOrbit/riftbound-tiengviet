@@ -229,11 +229,11 @@
       "cards": [
         {
           "id": "ogn-010-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-013-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-003-298",
@@ -241,11 +241,11 @@
         },
         {
           "id": "ogn-004-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-009-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-016-298",
@@ -261,6 +261,26 @@
         },
         {
           "id": "ogn-001-298",
+          "copies": 2
+        },
+        {
+          "id": "ogn-002-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-005-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-006-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-008-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-011-298",
           "copies": 2
         }
       ],
@@ -285,19 +305,19 @@
       "cards": [
         {
           "id": "ogn-096-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-103-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-087-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-095-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-093-298",
@@ -317,6 +337,26 @@
         },
         {
           "id": "ogn-086-298",
+          "copies": 2
+        },
+        {
+          "id": "ogn-083-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-085-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-088-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-090-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-092-298",
           "copies": 2
         }
       ],
@@ -341,15 +381,15 @@
       "cards": [
         {
           "id": "ogn-052-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-044-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-046-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-048-298",
@@ -357,7 +397,7 @@
         },
         {
           "id": "ogn-054-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-055-298",
@@ -373,6 +413,26 @@
         },
         {
           "id": "ogn-049-298",
+          "copies": 2
+        },
+        {
+          "id": "ogn-043-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-045-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-047-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-050-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-051-298",
           "copies": 2
         }
       ],
@@ -401,7 +461,7 @@
         },
         {
           "id": "ogn-009-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-024-298",
@@ -413,7 +473,7 @@
         },
         {
           "id": "ogn-087-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-095-298",
@@ -430,6 +490,26 @@
         {
           "id": "ogn-086-298",
           "copies": 2
+        },
+        {
+          "id": "ogn-001-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-002-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-003-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-005-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-006-298",
+          "copies": 1
         }
       ],
       "defaultBattlefieldId": "ogn-277-298",
@@ -453,11 +533,11 @@
       "cards": [
         {
           "id": "ogn-052-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-046-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-048-298",
@@ -465,11 +545,11 @@
         },
         {
           "id": "ogn-087-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-054-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-093-298",
@@ -481,6 +561,26 @@
         },
         {
           "id": "ogn-049-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-043-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-044-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-045-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-047-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-050-298",
           "copies": 3
         }
       ],
@@ -505,23 +605,23 @@
       "cards": [
         {
           "id": "ogn-052-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-044-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-046-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-054-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-055-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-048-298",
@@ -533,6 +633,26 @@
         },
         {
           "id": "ogn-049-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-043-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-045-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-047-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-050-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-051-298",
           "copies": 3
         }
       ],
@@ -557,30 +677,54 @@
       "cards": [
         {
           "id": "ogn-010-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-003-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-004-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-009-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-016-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-015-298",
-          "copies": 4
+          "copies": 3
         },
         {
           "id": "ogn-001-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-002-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-005-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-006-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-008-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-011-298",
+          "copies": 3
+        },
+        {
+          "id": "ogn-012-298",
           "copies": 3
         }
       ],
