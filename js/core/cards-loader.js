@@ -29,6 +29,7 @@
         enName: orig.name,
         name: vi.name || orig.name,
         type: normalizedType,
+        domains: (orig.domains || []).map(x => x.toLowerCase()),
         cost: orig.attributes?.energy ?? 1,
         might: orig.attributes?.might ?? 0,
         powerCost: (pwr > 0 && dom) ? { [dom]: pwr } : {},

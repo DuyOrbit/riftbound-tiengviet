@@ -293,7 +293,8 @@
   },
   "ogn-005-298": {
     "name": "Disintegrate",
-    "desc": "[Hành Động] (Dùng lượt bạn hoặc trong Showdown) Gây sát thương lên 1 đơn vị tại Chiến Trường. If this kills it, Rút lá."
+    "desc": "[Hành Động] (Dùng lượt bạn hoặc trong Showdown) Gây sát thương lên 1 đơn vị tại Chiến Trường. If this kills it, Rút lá.",
+    "effect": "disintegrate"
   },
   "ogn-006-298": {
     "name": "Flame Chompers",
@@ -309,7 +310,8 @@
   },
   "ogn-008-298": {
     "name": "Get Excited!",
-    "desc": "[Hành Động] (Dùng lượt bạn hoặc trong Showdown) Bỏ lá. Deal its Energy cost as damage to a unit tại Chiến Trường. (Ignore its Power cost.)"
+    "desc": "[Hành Động] (Dùng lượt bạn hoặc trong Showdown) Bỏ lá. Deal its Energy cost as damage to a unit tại Chiến Trường. (Ignore its Power cost.)",
+    "effect": "get_excited"
   },
   "ogn-011-298": {
     "name": "Magma Wurm",
@@ -433,19 +435,23 @@
   },
   "ogn-043-298": {
     "name": "Charm",
-    "desc": "Di chuyển 1 đơn vị địch."
+    "desc": "Di chuyển 1 đơn vị địch.",
+    "effect": "charm"
   },
   "ogn-045-298": {
     "name": "Defy",
-    "desc": "[Phản Ứng] (Dùng mọi lúc, kể cả trên Chain) Counter a spell that costs no more than Năng Lượng and no more than 1 Power bất kỳ."
+    "desc": "[Phản Ứng] (Dùng mọi lúc, kể cả trên Chain) Counter a spell that costs no more than Năng Lượng and no more than 1 Power bất kỳ.",
+    "effect": "defy"
   },
   "ogn-047-298": {
     "name": "Find Your Center",
-    "desc": "[Hành Động] (Dùng lượt bạn hoặc trong Showdown) If an opponent's score is within 3 points of the Victory Score, this costs Năng Lượng less. Rút lá and Lật Cổ Ngữ xoay ngang."
+    "desc": "[Hành Động] (Dùng lượt bạn hoặc trong Showdown) If an opponent's score is within 3 points of the Victory Score, this costs Năng Lượng less. Rút lá and Lật Cổ Ngữ xoay ngang.",
+    "effect": "find_your_center"
   },
   "ogn-050-298": {
     "name": "Rune Prison",
-    "desc": "[Hành Động] (Dùng lượt bạn hoặc trong Showdown) Làm choáng 1 đơn vị. (Không gây sát thương giao tranh lượt này)"
+    "desc": "[Hành Động] (Dùng lượt bạn hoặc trong Showdown) Làm choáng 1 đơn vị. (Không gây sát thương giao tranh lượt này)",
+    "effect": "rune_prison"
   },
   "ogn-051-298": {
     "name": "Solari Shieldbearer",

@@ -93,13 +93,13 @@
     };
   }
 
-  // Luật #1: Hồi toàn bộ damage của mọi unit (sau mỗi combat & cuối lượt)
+  // Luật #1: Hồi toàn bộ damage & trạng thái choáng (stun) của mọi unit
   function healAllUnits(state) {
     ['player', 'ai'].forEach(who => {
       if (!state[who]) return;
-      (state[who].base || []).forEach(u => { u.damage = 0; });
+      (state[who].base || []).forEach(u => { u.damage = 0; u.stunned = false; });
       (state.battlefields || []).forEach(bf => {
-        getLane(bf, who).forEach(u => { u.damage = 0; });
+        getLane(bf, who).forEach(u => { u.damage = 0; u.stunned = false; });
       });
     });
   }
@@ -134,8 +134,9 @@
     return getOwnKeywordValue(unit, 'Tank') > 0;
   }
 
-  // Luật #2: Might trong combat (gồm Assault khi công, Shield khi thủ, buff tạm) — dùng làm cả sát thương lẫn ngưỡng chết!
-  function getUnitCombatMight(unit, isAttacker, tempBonus = 0) {
+  // Luật #2: Might trong combat (gồm Assault khi công, Shield khi thủ, buff tạm; nếu bị Stun thì không gây sát thương = 0 khi tính công)
+  function getUnitCombatMight(unit, isAttacker, tempBonus = 0, forDamage = false) {
+    if (forDamage && unit.stunned) return 0;
     let m = (unit.might || 0) + (tempBonus || 0);
     if (isAttacker) m += getOwnKeywordValue(unit, 'Assault');
     else m += getOwnKeywordValue(unit, 'Shield');
@@ -175,17 +176,22 @@
     return result;
   }
 
-  // Luật #8: Kiểm tra hợp lệ bộ bài (>= 40 lá tính cả Chosen Champion, tối đa 3 bản mỗi tên)
+  // Luật #8 & #5 mới: Kiểm tra hợp lệ bộ bài (>= 40 lá tính cả Chosen Champion, tối đa 3 bản mỗi tên, ĐÚNG DOMAIN của Legend!)
   function validateDeck(deck) {
     const errors = [];
     const mainCount = (deck.cards || []).reduce((s, c) => s + (c.copies || 1), 0);
     const totalCount = mainCount + (deck.champion ? 1 : 0);
     if (totalCount < 40) errors.push(`Deck ${deck.id} chỉ có ${totalCount} lá (tối thiểu 40 tính cả Chosen Champion).`);
+    const allowedDomains = new Set((deck.domains || []).map(d => d.toLowerCase()));
     const byName = {};
     (deck.cards || []).forEach(c => {
       const n = (c.enName || c.name || c.id).toLowerCase();
       byName[n] = (byName[n] || 0) + (c.copies || 1);
       if (byName[n] > 3) errors.push(`Deck ${deck.id}: lá "${c.enName || c.name}" vượt quá 3 bản (${byName[n]}).`);
+      if (allowedDomains.size > 0 && Array.isArray(c.domains)) {
+        const bad = c.domains.filter(dm => !allowedDomains.has(dm.toLowerCase()));
+        if (bad.length > 0) errors.push(`Deck ${deck.id}: lá "${c.enName || c.name}" sai domain [${bad.join(',')}] (chỉ cho phép ${[...allowedDomains].join('/')}).`);
+      }
     });
     return { valid: errors.length === 0, totalCount, errors };
   }

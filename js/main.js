@@ -1499,6 +1499,36 @@ async function onHandCardClick(cardUid) {
       STATE.pendingCardTarget = { cardUid: card.uid, type: 'dmg', amount: dmg, name: card.name, cost: card.cost };
       setCoach(`🎯 Nhấn vào 1 đơn vị ĐỊCH trên sân để gây ${dmg} sát thương!`);
       render();
+    } else if (card.effect === 'find_your_center') {
+      const oppPts = STATE[opp].points || 0;
+      const discount = (STATE.winPoints - oppPts <= 3) ? 2 : 0;
+      const realCost = Math.max(0, card.cost - discount);
+      if (!spendEnergy(p, realCost, card.powerCost || {})) return;
+      p.hand.splice(idx, 1);
+      p.trash.push(card);
+      drawCards(actor, 1);
+      if (p.runeDeck.length > 0) {
+        const r = p.runeDeck.pop();
+        r.exhausted = true;
+        p.runes.push(r);
+      }
+      addLog(`✨ ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} dùng Find Your Center (${realCost} Energy): Rút 1 lá & lật 1 Cổ Ngữ xoay ngang!`, actor === 'player' ? 'log-player' : 'log-ai');
+      render();
+      updateCoachHint();
+    } else if (card.effect === 'disintegrate' || card.effect === 'get_excited' || card.effect === 'charm' || card.effect === 'rune_prison') {
+      if (getAllUnitsOf(opp).length === 0) {
+        setCoach('⚠️ Chưa có đơn vị địch nào trên sân để chọn mục tiêu!');
+        return;
+      }
+      STATE.pendingCardTarget = { cardUid: card.uid, type: card.effect, amount: 3, name: card.name, cost: card.cost, powerCost: card.powerCost || {} };
+      const msgMap = {
+        disintegrate: `🎯 Chọn 1 đơn vị địch để gây 3 sát thương bằng Disintegrate (nếu hạ được sẽ rút 1 lá)!`,
+        get_excited: `🎯 Chọn 1 đơn vị địch để bỏ 1 lá trên tay và gây sát thương bằng Energy lá đó (Get Excited!)`,
+        charm: `🎯 Chọn 1 đơn vị địch để di chuyển nó về Căn Cứ (Charm)!`,
+        rune_prison: `🎯 Chọn 1 đơn vị địch để Làm Choáng (Stun) lượt này (Rune Prison)!`
+      };
+      setCoach(msgMap[card.effect]);
+      render();
     } else if (card.reaction) {
       setCoach(`⚡ "${card.name}" là Phép Phản Ứng — hãy dùng trong cửa sổ Giao Tranh (Showdown)!`);
     } else {
@@ -1604,6 +1634,44 @@ function onUnitClick(owner, unitUid) {
       updateCoachHint();
       return;
     }
+    if ((t.type === 'disintegrate' || t.type === 'get_excited' || t.type === 'charm' || t.type === 'rune_prison') && owner === opp) {
+      const targetUnit = findUnitByUid(opp, unitUid);
+      if (!targetUnit) return;
+      if (!spendEnergy(STATE[actor], t.cost, t.powerCost || {})) return;
+      const used = STATE[actor].hand.find(c => c.uid === t.cardUid);
+      if (used) STATE[actor].trash.push(used);
+      STATE[actor].hand = STATE[actor].hand.filter(c => c.uid !== t.cardUid);
+
+      if (t.type === 'disintegrate') {
+        targetUnit.damage = (targetUnit.damage || 0) + 3;
+        addLog(`💥 Disintegrate gây 3 sát thương lên ${targetUnit.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
+        if (targetUnit.damage >= targetUnit.might) {
+          removeUnit(opp, unitUid, true);
+          drawCards(actor, 1);
+          addLog(`☠️ ${targetUnit.name} bị tiêu diệt → Disintegrate rút thêm 1 lá!`, 'log-combat');
+        }
+      } else if (t.type === 'get_excited') {
+        const disc = STATE[actor].hand.shift();
+        const dmg = disc ? (disc.cost || 0) : 0;
+        if (disc) STATE[actor].trash.push(disc);
+        targetUnit.damage = (targetUnit.damage || 0) + dmg;
+        addLog(`💥 Get Excited! bỏ ${disc ? disc.name : '0 lá'} → gây ${dmg} sát thương lên ${targetUnit.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
+        if (targetUnit.damage >= targetUnit.might) {
+          removeUnit(opp, unitUid, true);
+          addLog(`☠️ ${targetUnit.name} bị tiêu diệt!`, 'log-combat');
+        }
+      } else if (t.type === 'charm') {
+        RiftEngine.moveUnitToBase(STATE, opp, unitUid);
+        addLog(`🌀 Charm di chuyển ${targetUnit.name} của địch về Căn Cứ!`, actor === 'player' ? 'log-player' : 'log-ai');
+      } else if (t.type === 'rune_prison') {
+        targetUnit.stunned = true;
+        addLog(`⛓️ Rune Prison Làm Choáng ${targetUnit.name} (không gây sát thương giao tranh lượt này)!`, actor === 'player' ? 'log-player' : 'log-ai');
+      }
+      STATE.pendingCardTarget = null;
+      render();
+      updateCoachHint();
+      return;
+    }
     if (t.type === 'gear' && owner === actor) {
       const targetUnit = findUnitByUid(actor, unitUid);
       if (!targetUnit) return;
@@ -1611,6 +1679,44 @@ function onUnitClick(owner, unitUid) {
       STATE[actor].hand = STATE[actor].hand.filter(c => c.uid !== t.cardUid);
       targetUnit.might += t.amount;
       addLog(`🛠️ Gắn ${t.name} cho ${targetUnit.name} (+${t.amount} Sức Mạnh)!`, actor === 'player' ? 'log-player' : 'log-ai');
+      STATE.pendingCardTarget = null;
+      render();
+      updateCoachHint();
+      return;
+    }
+    if ((t.type === 'disintegrate' || t.type === 'get_excited' || t.type === 'charm' || t.type === 'rune_prison') && owner === opp) {
+      const targetUnit = findUnitByUid(opp, unitUid);
+      if (!targetUnit) return;
+      if (!spendEnergy(STATE[actor], t.cost, t.powerCost || {})) return;
+      const used = STATE[actor].hand.find(c => c.uid === t.cardUid);
+      if (used) STATE[actor].trash.push(used);
+      STATE[actor].hand = STATE[actor].hand.filter(c => c.uid !== t.cardUid);
+
+      if (t.type === 'disintegrate') {
+        targetUnit.damage = (targetUnit.damage || 0) + 3;
+        addLog(`💥 Disintegrate gây 3 sát thương lên ${targetUnit.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
+        if (targetUnit.damage >= targetUnit.might) {
+          removeUnit(opp, unitUid, true);
+          drawCards(actor, 1);
+          addLog(`☠️ ${targetUnit.name} bị tiêu diệt → Disintegrate rút thêm 1 lá!`, 'log-combat');
+        }
+      } else if (t.type === 'get_excited') {
+        const disc = STATE[actor].hand.shift();
+        const dmg = disc ? (disc.cost || 0) : 0;
+        if (disc) STATE[actor].trash.push(disc);
+        targetUnit.damage = (targetUnit.damage || 0) + dmg;
+        addLog(`💥 Get Excited! bỏ ${disc ? disc.name : '0 lá'} → gây ${dmg} sát thương lên ${targetUnit.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
+        if (targetUnit.damage >= targetUnit.might) {
+          removeUnit(opp, unitUid, true);
+          addLog(`☠️ ${targetUnit.name} bị tiêu diệt!`, 'log-combat');
+        }
+      } else if (t.type === 'charm') {
+        RiftEngine.moveUnitToBase(STATE, opp, unitUid);
+        addLog(`🌀 Charm di chuyển ${targetUnit.name} của địch về Căn Cứ!`, actor === 'player' ? 'log-player' : 'log-ai');
+      } else if (t.type === 'rune_prison') {
+        targetUnit.stunned = true;
+        addLog(`⛓️ Rune Prison Làm Choáng ${targetUnit.name} (không gây sát thương giao tranh lượt này)!`, actor === 'player' ? 'log-player' : 'log-ai');
+      }
       STATE.pendingCardTarget = null;
       render();
       updateCoachHint();
@@ -1770,6 +1876,8 @@ function openShowdown(bfIndex, attacker) {
     playerBonus: 0,
     aiBonus: 0,
     priorityTargetUid: null,
+    playerTargetOrder: [],
+    aiTargetOrder: [],
     reactionTurn: attacker,
     reactionStep: 0 // PvP: 0 = attacker reacts, 1 = privacy handoff, 2 = defender reacts
   };
@@ -1789,23 +1897,34 @@ function renderShowdownModal() {
   const pDefBonus = (bf.passive === 'defender_plus2' && bf.owner === 'player' && !pIsAtk) ? 2 : 0;
   const aDefBonus = (bf.passive === 'defender_plus2' && bf.owner === 'ai' && pIsAtk) ? 2 : 0;
 
-  const pMight = bf.playerUnits.reduce((s, u) => s + getUnitCombatMight(u, pIsAtk), 0) + sd.playerBonus + pDefBonus;
-  const aMight = bf.aiUnits.reduce((s, u) => s + getUnitCombatMight(u, !pIsAtk), 0) + sd.aiBonus + aDefBonus;
+  const pMight = bf.playerUnits.reduce((s, u) => s + RiftEngine.getUnitCombatMight(u, pIsAtk, 0, true), 0) + sd.playerBonus + pDefBonus;
+  const aMight = bf.aiUnits.reduce((s, u) => s + RiftEngine.getUnitCombatMight(u, !pIsAtk, 0, true), 0) + sd.aiBonus + aDefBonus;
 
-  const aiOutcome = simulateDamageAssignment(bf.aiUnits, pMight, sd.priorityTargetUid, !pIsAtk);
-  const plOutcome = simulateDamageAssignment(bf.playerUnits, aMight, null, pIsAtk);
+  const aiOutcome = simulateDamageAssignment(bf.aiUnits, pMight, sd.playerTargetOrder, !pIsAtk);
+  const plOutcome = simulateDamageAssignment(bf.playerUnits, aMight, sd.aiTargetOrder, pIsAtk);
 
   document.getElementById('sdPlayerMight').textContent = pMight + (sd.playerBonus ? ` (+${sd.playerBonus} Phản Ứng)` : '');
   document.getElementById('sdAiMight').textContent = aMight + (sd.aiBonus ? ` (+${sd.aiBonus} Phản Ứng)` : '');
 
   const plEl = document.getElementById('sdPlayerUnits');
-  plEl.innerHTML = bf.playerUnits.map(u => {
+  plEl.innerHTML = '';
+  bf.playerUnits.forEach(u => {
     const oc = plOutcome[u.uid] || { assigned: 0, dead: false };
     const badge = oc.dead ? '<div class="sd-trade-badge dead">☠️ Bị hạ</div>'
       : oc.assigned > 0 ? `<div class="sd-trade-badge hurt">💔 -${oc.assigned}</div>`
       : '<div class="sd-trade-badge safe">💚 Sống</div>';
-    return `<div class="card mini">${badge}<img class="card-art" src="${u.imageUrl}" /><div class="card-overlay-bottom"><div class="card-name">${u.name}</div><div class="rb-badge-might">${RB_ICONS.might}${getUnitCombatMight(u, pIsAtk)}</div></div></div>`;
-  }).join('');
+    const card = document.createElement('div');
+    card.className = `card mini ${sd.aiTargetOrder[0] === u.uid ? 'selected' : ''}`;
+    card.title = STATE.mode === 'pvp' ? 'P2 nhấn để ưu tiên phân bổ sát thương lên đơn vị này trước' : '';
+    card.innerHTML = `${badge}<img class="card-art" src="${u.imageUrl}" /><div class="card-overlay-bottom"><div class="card-name">${isTankUnit(u) ? '🛡️ ' : ''}${u.name}</div><div class="rb-badge-might">${RB_ICONS.might}${getUnitCombatMight(u, pIsAtk)}</div></div>`;
+    if (STATE.mode === 'pvp') {
+      card.addEventListener('click', () => {
+        sd.aiTargetOrder = [u.uid, ...sd.aiTargetOrder.filter(x => x !== u.uid)];
+        renderShowdownModal();
+      });
+    }
+    plEl.appendChild(card);
+  });
 
   const aiEl = document.getElementById('sdAiUnits');
   aiEl.innerHTML = '';
@@ -1815,10 +1934,11 @@ function renderShowdownModal() {
       : oc.assigned > 0 ? `<div class="sd-trade-badge hurt">💔 -${oc.assigned}</div>`
       : '<div class="sd-trade-badge safe">💚 Sống</div>';
     const card = document.createElement('div');
-    card.className = `card mini ${sd.priorityTargetUid === u.uid ? 'selected' : ''}`;
+    card.className = `card mini ${sd.playerTargetOrder[0] === u.uid ? 'selected' : ''}`;
     card.title = 'Nhấn để ưu tiên phân bổ sát thương tiêu diệt đơn vị này trước';
     card.innerHTML = `${badge}<img class="card-art" src="${u.imageUrl}" /><div class="card-overlay-bottom"><div class="card-name">${isTankUnit(u) ? '🛡️ ' : ''}${u.name}</div><div class="rb-badge-might">${RB_ICONS.might}${getUnitCombatMight(u, !pIsAtk)}</div></div>`;
     card.addEventListener('click', () => {
+      sd.playerTargetOrder = [u.uid, ...sd.playerTargetOrder.filter(x => x !== u.uid)];
       sd.priorityTargetUid = u.uid;
       renderShowdownModal();
     });
@@ -1850,6 +1970,7 @@ function renderShowdownModal() {
   const owners = RiftEngine.getShowdownReactionOwners(STATE.mode, getActiveHumanKey(), sd.reactionTurn);
   let anyReaction = false;
 
+  const SUPPORTED_SD_EFFECTS = new Set(['assault_3', 'combat_buff_2', 'combat_buff_3', 'defy', 'rune_prison', 'find_your_center']);
   owners.forEach(ownerKey => {
     const usableSd = RiftEngine.getUsableActions(STATE, ownerKey, 'SHOWDOWN_OPEN');
     const reactions = STATE[ownerKey].hand.filter(c => {
@@ -1861,20 +1982,37 @@ function renderShowdownModal() {
     const ownerLabel = ownerKey === 'player' ? (STATE.mode === 'pvp' ? 'Người Chơi 1' : 'Bạn') : 'Người Chơi 2';
     const isAtk = ownerKey === sd.attacker;
     reactions.forEach(c => {
-      const canPay = usableSd.hand[c.uid]?.usable;
+      const isSupported = SUPPORTED_SD_EFFECTS.has(c.effect);
+      const canPay = isSupported && usableSd.hand[c.uid]?.usable;
       const bonus = RiftEngine.getCombatSpellBonus(c, isAtk);
       const btn = document.createElement('button');
       btn.className = 'btn btn-gold btn-sm';
       btn.disabled = !canPay;
       btn.innerHTML = `${STATE.mode === 'pvp' ? `[${ownerLabel}] ` : ''}${c.name} <span class="rb-badge-energy">${RB_ICONS.energy}${c.cost}</span>` +
-        (c.effect === 'assault_3' && !isAtk ? ' <small>(+0 khi thủ)</small>' : '');
+        (!isSupported ? ' <small>(chưa hỗ trợ)</small>' : (c.effect === 'assault_3' && !isAtk ? ' <small>(+0 khi thủ)</small>' : ''));
       btn.addEventListener('click', () => {
+        if (!isSupported) return;
         if (!spendEnergy(STATE[ownerKey], c.cost, c.powerCost || {})) return;
         STATE[ownerKey].trash.push(c);
         STATE[ownerKey].hand = STATE[ownerKey].hand.filter(x => x.uid !== c.uid);
-        if (ownerKey === 'player') sd.playerBonus += bonus;
-        else sd.aiBonus += bonus;
-        addLog(`⚡ ${ownerLabel} dùng ${c.name} → +${bonus} Sức Mạnh${c.effect === 'assault_3' ? (isAtk ? ' (Assault 3 khi tấn công)' : ' (Assault không cộng khi phòng thủ!)') : ''}!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
+        if (c.effect === 'defy') {
+          // Defy: hủy bonus phép vừa dùng của đối thủ
+          if (ownerKey === 'player') sd.aiBonus = 0;
+          else sd.playerBonus = 0;
+          addLog(`🛡️ ${ownerLabel} dùng Defy phản phép — hủy bonus phép của đối thủ!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
+        } else if (c.effect === 'rune_prison') {
+          const oppLane = ownerKey === 'player' ? bf.aiUnits : bf.playerUnits;
+          if (oppLane[0]) oppLane[0].stunned = true;
+          addLog(`⛓️ ${ownerLabel} dùng Rune Prison Làm Choáng đơn vị địch trong Showdown!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
+        } else if (c.effect === 'find_your_center') {
+          drawCards(ownerKey, 1);
+          if (STATE[ownerKey].runeDeck.length > 0) { const r = STATE[ownerKey].runeDeck.pop(); r.exhausted = true; STATE[ownerKey].runes.push(r); }
+          addLog(`✨ ${ownerLabel} dùng Find Your Center: Rút 1 lá & lật 1 Cổ Ngữ xoay ngang!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
+        } else {
+          if (ownerKey === 'player') sd.playerBonus += bonus;
+          else sd.aiBonus += bonus;
+          addLog(`⚡ ${ownerLabel} dùng ${c.name} → +${bonus} Sức Mạnh!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
+        }
         renderShowdownModal();
         render();
       });
@@ -1918,8 +2056,8 @@ async function resolveShowdown() {
   const pDefBonus = (bf.passive === 'defender_plus2' && bf.owner === 'player' && !pIsAtk) ? 2 : 0;
   const aDefBonus = (bf.passive === 'defender_plus2' && bf.owner === 'ai' && pIsAtk) ? 2 : 0;
 
-  const pDmg = bf.playerUnits.reduce((s, u) => s + getUnitCombatMight(u, pIsAtk), 0) + sd.playerBonus + pDefBonus;
-  const aDmg = bf.aiUnits.reduce((s, u) => s + getUnitCombatMight(u, !pIsAtk), 0) + sd.aiBonus + aDefBonus;
+  const pDmg = bf.playerUnits.reduce((s, u) => s + RiftEngine.getUnitCombatMight(u, pIsAtk, 0, true), 0) + sd.playerBonus + pDefBonus;
+  const aDmg = bf.aiUnits.reduce((s, u) => s + RiftEngine.getUnitCombatMight(u, !pIsAtk, 0, true), 0) + sd.aiBonus + aDefBonus;
 
   // Chạy hiệu ứng Đòn đánh 3 nhịp + Số sát thương nảy + Âm thanh khớp va chạm!
   STATE.animating = true;
@@ -1929,8 +2067,8 @@ async function resolveShowdown() {
     STATE.animating = false;
   }
 
-  const aiOutcome = simulateDamageAssignment(bf.aiUnits, pDmg, sd.priorityTargetUid, !pIsAtk);
-  const plOutcome = simulateDamageAssignment(bf.playerUnits, aDmg, null, pIsAtk);
+  const aiOutcome = simulateDamageAssignment(bf.aiUnits, pDmg, sd.playerTargetOrder, !pIsAtk);
+  const plOutcome = simulateDamageAssignment(bf.playerUnits, aDmg, sd.aiTargetOrder, pIsAtk);
 
   const bfEl = document.querySelector(`#battlefieldsRow .battlefield-card:nth-child(${sd.bfIndex + 1})`);
   const survAI = [];
@@ -2094,7 +2232,8 @@ async function runAITurn() {
       summary.push({ text: `Di chuyển ${unit.name} vào ${bf.name}.` });
       render();
 
-      if (moveRes.triggersShowdown) {
+      if (moveRes.opensShowdown) {
+        // Luật #1 mới: AI vào BF chưa sở hữu (kể cả không có địch) phải mở Showdown để người chơi được phản ứng rồi mới Conquer!
         openShowdown(targetIdx, 'ai');
         while (STATE.showdown !== null) await sleep(200);
         if (STATE.gameOver) return;
