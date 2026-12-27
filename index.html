@@ -53,6 +53,7 @@
           </div>
           <button class="hud-dd-btn" id="btnSound">🔊 Âm thanh: Bật</button>
           <button class="hud-dd-btn" id="btnReduceMotion">✨ Hiệu ứng: Bật</button>
+          <button class="hud-dd-btn" id="btnAnimSpeed">⏩ Tốc độ hiệu ứng: 1x</button>
           <button class="hud-dd-btn" id="btnGuide">📖 Luật &amp; Từ Điển</button>
           <button class="hud-dd-btn" id="btnNewGame">🔄 Về Sảnh / Đổi Bộ Bài</button>
         </div>
@@ -68,6 +69,7 @@
     <span id="vfxBannerText">GIAO TRANH!</span>
   </div>
   <div class="vfx-layer" id="vfxLayer"></div>
+  <canvas class="vfx-canvas" id="vfxCanvas"></canvas>
 
   <!-- SVG TARGETING ARROW LAYER (CHO LƯỢT CỦA MÁY) -->
   <svg class="ai-arrow-svg hidden" id="aiArrowSvg" xmlns="http://www.w3.org/2000/svg">
@@ -316,14 +318,18 @@
         </div>
       </div>
 
-      <!-- BATTLEFIELD (MAP) PICKER BAR -->
+      <!-- BATTLEFIELD (MAP) & CHOSEN CHAMPION PICKER BAR -->
       <div class="lobby-setup lobby-maps">
         <div class="setup-col">
-          <div class="setup-label">🗺️ Chọn Chiến Trường 1 (Map Của Bạn)</div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px;">
+            <div class="setup-label" style="margin:0;">🗺️ Chiến Trường 1 (3 Map Đề Xuất ⭐ + 77 Map)</div>
+            <input type="text" id="bfSearchInput" class="db-input" placeholder="🔍 Tìm map..." style="max-width:165px;min-width:120px;padding:3px 8px;font-size:0.74rem;" />
+          </div>
           <div class="deck-pills" id="bf1Pills"></div>
         </div>
         <div class="setup-col">
-          <div class="setup-label">🗺️ Chọn Chiến Trường 2 (Map Đối Thủ)</div>
+          <div class="setup-label">👑 Chọn Tướng Chủ Lực (Chosen Champion) &amp; Map 2</div>
+          <div class="deck-pills" id="p1ChampPills" style="margin-bottom:8px;"></div>
           <div class="deck-pills" id="bf2Pills"></div>
         </div>
       </div>
@@ -623,6 +629,7 @@
   <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
   <script src="js/core/engine.js"></script>
   <script src="js/core/cards-loader.js"></script>
+  <script src="js/ui/anim-config.js"></script>
   <script src="js/ui/vfx.js"></script>
   <script src="js/modes/tutorial.js"></script>
   <script src="js/modes/online.js"></script>

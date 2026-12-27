@@ -7,15 +7,17 @@ const STATE = {
   mode: 'ai', // 'ai' | 'pvp' | 'tutorial' | 'online'
   winPoints: 8,
   secondPlayer: 'ai',
-  lobbyP1Deck: 'jinx',
+  lobbyP1Deck: 'seraphine_starter',
+  lobbyP1ChampId: null,
   lobbyP2Deck: 'leesin',
-  lobbyBf1: 'ogn-275-298',
+  lobbyBf1: 'unl-218-219',
   lobbyBf2: 'ogn-279-298',
   turn: 1,
   activePlayer: 'player',
   phase: 'ACTION',
   gameOver: false,
   selectedUnitUid: null,
+  selectedUnitUids: [],
   pendingCardTarget: null,
   showdown: null,
   battlefields: [],
@@ -921,6 +923,7 @@ function initUI() {
   document.getElementById('navPlay').addEventListener('click', () => switchLobbyTab('play'));
   document.getElementById('navDeckBuilder').addEventListener('click', () => switchLobbyTab('deckbuilder'));
   document.getElementById('dbSearch').addEventListener('input', renderDeckBuilderCatalog);
+  document.getElementById('bfSearchInput')?.addEventListener('input', renderLobbyPills);
   document.getElementById('dbDomainFilter').addEventListener('change', renderDeckBuilderCatalog);
   document.getElementById('dbTypeFilter').addEventListener('change', renderDeckBuilderCatalog);
   document.getElementById('btnDbClear').addEventListener('click', () => {
@@ -997,6 +1000,13 @@ function initUI() {
       document.body.classList.toggle('reduce-motion', STATE.reduceMotion);
       rmBtn.textContent = STATE.reduceMotion ? '✨ Hiệu ứng: Giảm' : '✨ Hiệu ứng: Bật';
       rmBtn.classList.toggle('active', STATE.reduceMotion);
+    });
+  }
+  const spdBtn = document.getElementById('btnAnimSpeed');
+  if (spdBtn) {
+    spdBtn.addEventListener('click', () => {
+      ANIM_CONFIG.speed = ANIM_CONFIG.speed === 1 ? 2 : 1;
+      spdBtn.textContent = `⏩ Tốc độ hiệu ứng: ${ANIM_CONFIG.speed}x`;
     });
   }
 
@@ -1080,17 +1090,63 @@ function renderLobbyPills() {
       el.appendChild(btn);
     });
   };
-  renderFor('p1DeckPills', STATE.lobbyP1Deck, id => { STATE.lobbyP1Deck = id; });
-  renderFor('p2DeckPills', STATE.lobbyP2Deck, id => { STATE.lobbyP2Deck = id; });
+  renderFor('p1DeckPills', STATE.lobbyP1Deck, id => {
+    STATE.lobbyP1Deck = id;
+    const d = STARTER_DECKS.find(x => x.id === id);
+    if (d) {
+      STATE.lobbyP1ChampId = d.champion?.id || null;
+      if (d.defaultBattlefieldId) STATE.lobbyBf1 = d.defaultBattlefieldId;
+    }
+  });
+  renderFor('p2DeckPills', STATE.lobbyP2Deck, id => {
+    STATE.lobbyP2Deck = id;
+    const d = STARTER_DECKS.find(x => x.id === id);
+    if (d && d.defaultBattlefieldId) STATE.lobbyBf2 = d.defaultBattlefieldId;
+  });
 
-  const renderBfFor = (containerId, currentId, onPick) => {
+  // Render Chosen Champion variants for P1's selected deck
+  const champEl = document.getElementById('p1ChampPills');
+  const p1Deck = STARTER_DECKS.find(x => x.id === STATE.lobbyP1Deck) || STARTER_DECKS[0];
+  if (champEl && p1Deck) {
+    if (!STATE.lobbyP1ChampId) STATE.lobbyP1ChampId = p1Deck.champion?.id;
+    const baseName = (p1Deck.champion?.enName || '').split(',')[0].split('-')[0].trim().toLowerCase();
+    const matchingChamps = (window.ALL_CHAMPIONS || []).filter(c =>
+      c.id === p1Deck.champion?.id || (baseName && (c.enName || '').toLowerCase().startsWith(baseName))
+    );
+    const listChamps = matchingChamps.length ? matchingChamps : (p1Deck.champion ? [p1Deck.champion] : []);
+    champEl.innerHTML = '';
+    listChamps.forEach(ch => {
+      const btn = document.createElement('button');
+      btn.className = `deck-pill ${ch.id === STATE.lobbyP1ChampId ? 'active' : ''}`;
+      btn.innerHTML = `<img src="${ch.imageUrl}" alt="${ch.name}" /><span>👑 ${ch.name}</span>`;
+      attachTooltip(btn, ch);
+      btn.addEventListener('click', () => {
+        STATE.lobbyP1ChampId = ch.id;
+        renderLobbyPills();
+      });
+      champEl.appendChild(btn);
+    });
+  }
+
+  // Render Battlefields: pin 3 recommended maps of the deck at the front + search across all 77 maps
+  const bfQuery = (document.getElementById('bfSearchInput')?.value || '').toLowerCase().trim();
+  const renderBfFor = (containerId, currentId, recIds, onPick) => {
     const el = document.getElementById(containerId);
     if (!el) return;
     el.innerHTML = '';
-    BATTLEFIELDS_POOL.forEach(bf => {
+    const recSet = new Set(recIds || []);
+    let pool = BATTLEFIELDS_POOL.filter(bf =>
+      !bfQuery || (bf.name || '').toLowerCase().includes(bfQuery) || (bf.enName || '').toLowerCase().includes(bfQuery)
+    );
+    // Đưa 3 map đề xuất lên đầu
+    pool.sort((a, b) => (recSet.has(a.id) ? 0 : 1) - (recSet.has(b.id) ? 0 : 1));
+    // Nếu chưa tìm kiếm, hiện 3 map đề xuất + 3 map phổ biến tiếp theo (tránh rối mắt); khi gõ tìm kiếm hiện tới 12 kết quả!
+    const limit = bfQuery ? 12 : 6;
+    pool.slice(0, limit).forEach(bf => {
+      const isRec = recSet.has(bf.id);
       const btn = document.createElement('button');
       btn.className = `deck-pill ${bf.id === currentId ? 'active' : ''}`;
-      btn.innerHTML = `<img src="${bf.imageUrl}" alt="${bf.name}" /><span>${bf.name}</span>`;
+      btn.innerHTML = `<img src="${bf.imageUrl}" alt="${bf.name}" /><span>${isRec ? '⭐ ' : ''}${bf.name}</span>`;
       attachTooltip(btn, bf);
       btn.addEventListener('click', () => {
         onPick(bf.id);
@@ -1099,8 +1155,9 @@ function renderLobbyPills() {
       el.appendChild(btn);
     });
   };
-  renderBfFor('bf1Pills', STATE.lobbyBf1, id => { STATE.lobbyBf1 = id; });
-  renderBfFor('bf2Pills', STATE.lobbyBf2, id => { STATE.lobbyBf2 = id; });
+  const p2Deck = STARTER_DECKS.find(x => x.id === STATE.lobbyP2Deck) || STARTER_DECKS[1];
+  renderBfFor('bf1Pills', STATE.lobbyBf1, p1Deck?.recommendedBattlefieldIds, id => { STATE.lobbyBf1 = id; });
+  renderBfFor('bf2Pills', STATE.lobbyBf2, p2Deck?.recommendedBattlefieldIds, id => { STATE.lobbyBf2 = id; });
 }
 
 function startGame(playerDeckId, opponentDeckId = null, mode = 'ai') {
@@ -1119,6 +1176,11 @@ function startGame(playerDeckId, opponentDeckId = null, mode = 'ai') {
   STATE.tutorial = { active: false, step: 0 };
 
   STATE.player = createPlayerState(playerDeck);
+  // Áp dụng Tướng Chủ Lực người chơi đã chọn ở Sảnh!
+  if (STATE.lobbyP1ChampId && window.ALL_CHAMPIONS) {
+    const pickedChamp = window.ALL_CHAMPIONS.find(c => c.id === STATE.lobbyP1ChampId);
+    if (pickedChamp) STATE.player.champion = { ...pickedChamp, uid: nextUid(), inZone: true };
+  }
   STATE.ai = createPlayerState(aiDeck);
 
   const bf1 = BATTLEFIELDS_POOL.find(b => b.id === STATE.lobbyBf1) || BATTLEFIELDS_POOL[0];
@@ -1443,6 +1505,13 @@ async function onHandCardClick(cardUid) {
       setCoach(`⚡ "${card.name}" là Phép Phản Ứng — hãy dùng trong cửa sổ Giao Tranh (Showdown)!`);
     }
   } else if (card.type === 'gear') {
+    const isDeploy = /\[Deploy\]/i.test(card.enText || '');
+    if (isDeploy) {
+      STATE.pendingCardTarget = { cardUid: card.uid, type: 'deploy_bf', name: card.name, cost: card.cost, powerCost: card.powerCost || {}, card };
+      setCoach(`🗺️ Nhấn vào 1 trong 2 CHIẾN TRƯỜNG ở giữa để đặt "${card.name}" ([Deploy])!`);
+      render();
+      return;
+    }
     if (getAllUnitsOf(actor).length === 0) {
       setCoach('⚠️ Cần có ít nhất 1 đơn vị của bạn trên sân để gắn Trang Bị!');
       return;
@@ -1560,9 +1629,16 @@ function onUnitClick(owner, unitUid) {
       setCoach(`⏳ ${unit.name} đang Kiệt Sức. Đầu lượt sau sẽ Sẵn Sàng lại!`);
       return;
     }
-    STATE.selectedUnitUid = STATE.selectedUnitUid === unitUid ? null : unitUid;
-    if (STATE.selectedUnitUid) {
-      setCoach(`⚔️ Đã chọn ${unit.name}. Nhấn vào 1 trong 2 CHIẾN TRƯỜNG ở giữa để di chuyển!`);
+    const idx = STATE.selectedUnitUids.indexOf(unitUid);
+    if (idx !== -1) {
+      STATE.selectedUnitUids.splice(idx, 1);
+    } else {
+      STATE.selectedUnitUids.push(unitUid);
+    }
+    STATE.selectedUnitUid = STATE.selectedUnitUids[0] || null;
+    if (STATE.selectedUnitUids.length > 0) {
+      const totalM = STATE.selectedUnitUids.reduce((s, id) => s + (findUnitByUid(actor, id)?.might || 0), 0);
+      setCoach(`⚔️ Đã chọn ${STATE.selectedUnitUids.length} quân (Tổng ${totalM} Sức Mạnh). Bấm thêm quân khác để đánh hội đồng, hoặc bấm CHIẾN TRƯỜNG để tiến công!`);
     }
     render();
   }
@@ -1570,28 +1646,72 @@ function onUnitClick(owner, unitUid) {
 
 function onBattlefieldClick(bfIndex) {
   if (!isHumanTurn() || STATE.phase !== 'ACTION' || STATE.gameOver) return;
-  if (!STATE.selectedUnitUid) return;
+  const actor = getActiveHumanKey();
+  const bf = STATE.battlefields[bfIndex];
+
+  // Hỗ trợ đặt Trang Bị có [Deploy] (như Concert Poster) trực tiếp lên Chiến Trường!
+  if (STATE.pendingCardTarget && STATE.pendingCardTarget.type === 'deploy_bf') {
+    const t = STATE.pendingCardTarget;
+    if (!spendEnergy(STATE[actor], t.cost, t.powerCost || {})) return;
+    STATE[actor].hand = STATE[actor].hand.filter(c => c.uid !== t.cardUid);
+    if (!bf.deployedGears) bf.deployedGears = [];
+    bf.deployedGears.push({ ...t.card, owner: actor });
+    STATE.pendingCardTarget = null;
+    addLog(`🗺️ ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} đặt [Deploy] ${t.name} lên ${bf.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
+    if (/Concert Poster/i.test(t.name) && spendEnergy(STATE[actor], 1)) {
+      STATE[actor].base.push({
+        uid: nextUid(),
+        name: 'Tân Binh (Recruit)',
+        enName: 'Recruit Token',
+        type: 'unit',
+        cost: 0,
+        might: 1,
+        exhausted: true,
+        damage: 0,
+        imageUrl: t.card.imageUrl,
+        desc: 'Đơn vị Tân Binh 1 Sức Mạnh được triệu hồi từ Concert Poster.'
+      });
+      addLog(`✨ Hiệu ứng Concert Poster: Trả 1 Năng Lượng → triệu hồi 1 Tân Binh (1 Sức Mạnh) vào Căn Cứ!`, actor === 'player' ? 'log-player' : 'log-ai');
+    }
+    playSfx('play');
+    render();
+    updateCoachHint();
+    return;
+  }
+
+  const uidsToMove = STATE.selectedUnitUids.length > 0 ? [...STATE.selectedUnitUids] : (STATE.selectedUnitUid ? [STATE.selectedUnitUid] : []);
+  if (uidsToMove.length === 0) return;
   if (!isTutorialActionAllowed('clickBf', bfIndex)) {
     setCoach('🎓 Trong Tutorial, hãy bấm đúng Chiến Trường đang được hướng dẫn nhé!');
     return;
   }
-  const actor = getActiveHumanKey();
-  const bf = STATE.battlefields[bfIndex];
 
   saveSnapshot();
-  const res = RiftEngine.moveUnitToBattlefield(STATE, actor, STATE.selectedUnitUid, bfIndex);
-  if (!res.moved) {
-    if (res.reason === 'NEED_GANKING') {
+  let movedNames = [];
+  let triggersShowdown = false;
+  let lastReason = null;
+  for (const uid of uidsToMove) {
+    const res = RiftEngine.moveUnitToBattlefield(STATE, actor, uid, bfIndex);
+    if (res.moved) {
+      movedNames.push(res.unit.name);
+      if (res.triggersShowdown) triggersShowdown = true;
+    } else {
+      lastReason = res.reason;
+    }
+  }
+  if (movedNames.length === 0) {
+    if (lastReason === 'NEED_GANKING') {
       setCoach('⚠️ Luật Core Rules: Quân ở Chiến Trường chỉ được đi thẳng sang Chiến Trường khác nếu có [Ganking]! Bạn có thể bấm vào Căn Cứ để đưa quân về Căn Cứ trước.');
     }
     return;
   }
 
   STATE.selectedUnitUid = null;
-  addLog(`🏃 ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} di chuyển ${res.unit.name} vào ${bf.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
+  STATE.selectedUnitUids = [];
+  addLog(`🏃 ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} đưa ${movedNames.join(', ')} cùng tiến vào ${bf.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
   playSfx('move');
 
-  if (res.triggersShowdown) {
+  if (triggersShowdown) {
     openShowdown(bfIndex, actor);
     if (STATE.tutorial.active && getCurrentTutorialStep()?.expect.action === 'clickBf') {
       completeCurrentTutorialStep();
@@ -1810,9 +1930,9 @@ function renderShowdownModal() {
   }
 }
 
-function resolveShowdown() {
+async function resolveShowdown() {
   const sd = STATE.showdown;
-  if (!sd) return;
+  if (!sd || STATE.animating) return;
   if (STATE.tutorial.active) {
     if (STATE.tutorial.showingExplain) {
       triggerWrongTutorialFeedback();
@@ -1833,15 +1953,24 @@ function resolveShowdown() {
   const pDmg = bf.playerUnits.reduce((s, u) => s + getUnitCombatMight(u, pIsAtk), 0) + sd.playerBonus + pDefBonus;
   const aDmg = bf.aiUnits.reduce((s, u) => s + getUnitCombatMight(u, !pIsAtk), 0) + sd.aiBonus + aDefBonus;
 
+  // Chạy hiệu ứng Đòn đánh 3 nhịp + Số sát thương nảy + Âm thanh khớp va chạm!
+  STATE.animating = true;
+  try {
+    await playCombatStrikeSequence({ pDmg, aDmg });
+  } finally {
+    STATE.animating = false;
+  }
+
   const aiOutcome = simulateDamageAssignment(bf.aiUnits, pDmg, sd.priorityTargetUid);
   const plOutcome = simulateDamageAssignment(bf.playerUnits, aDmg, null);
 
+  const bfEl = document.querySelector(`#battlefieldsRow .battlefield-card:nth-child(${sd.bfIndex + 1})`);
   const survAI = [];
   for (const u of bf.aiUnits) {
     const oc = aiOutcome[u.uid] || { assigned: 0, dead: false };
     u.damage = (u.damage || 0) + oc.assigned;
     if (oc.dead) {
-      flyGhostCard(u.imageUrl, `#battlefieldsRow .battlefield-card:nth-child(${sd.bfIndex + 1})`, '#aiTrashCount', 500, true);
+      shatterUnitToTrash(bfEl, '#aiTrashCount', '#ff2a6d');
       STATE.ai.trash.push(u);
       addLog(`☠️ ${u.name} của AI bị hạ trong pha Trade!`, 'log-combat');
     } else survAI.push(u);
@@ -1851,7 +1980,7 @@ function resolveShowdown() {
     const oc = plOutcome[u.uid] || { assigned: 0, dead: false };
     u.damage = (u.damage || 0) + oc.assigned;
     if (oc.dead) {
-      flyGhostCard(u.imageUrl, `#battlefieldsRow .battlefield-card:nth-child(${sd.bfIndex + 1})`, '#playerTrashCount', 500, true);
+      shatterUnitToTrash(bfEl, '#playerTrashCount', '#00f0ff');
       STATE.player.trash.push(u);
       addLog(`☠️ ${u.name} của Bạn bị hạ trong pha Trade!`, 'log-combat');
     } else survPl.push(u);
@@ -2211,7 +2340,7 @@ function render() {
   STATE.battlefields.forEach((bf, idx) => {
     const div = bfRow.children[idx];
     const ownerCls = bf.owner === 'player' ? 'owner-player' : bf.owner === 'ai' ? 'owner-ai' : '';
-    const targetCls = STATE.selectedUnitUid ? 'move-target' : '';
+    const targetCls = (STATE.selectedUnitUid || STATE.pendingCardTarget?.type === 'deploy_bf') ? 'move-target' : '';
     div.className = `battlefield-card ${ownerCls} ${targetCls}`;
 
     const badge = document.getElementById(`bf_owner_${idx}`);
@@ -2423,7 +2552,7 @@ function renderUnitRow(elId, units, owner, keepLabel = false, unitsUsability = n
   units.forEach(u => {
     activeUids.add(u.uid);
     const { el, isNew } = getOrCreateCardEl(u.uid, prevRects);
-    const isSelected = STATE.selectedUnitUid === u.uid;
+    const isSelected = STATE.selectedUnitUid === u.uid || STATE.selectedUnitUids.includes(u.uid);
     const isTargetable = STATE.pendingCardTarget && (
       (STATE.pendingCardTarget.type === 'dmg' && owner === 'ai') ||
       (STATE.pendingCardTarget.type === 'gear' && owner === 'player')

@@ -20,11 +20,15 @@
       const dom = (orig.domains && orig.domains[0]) ? orig.domains[0].toLowerCase() : null;
       const pwr = orig.attributes?.power || 0;
       const txt = orig.text?.plain || '';
+      let normalizedType = (orig.type || 'Unit').toLowerCase();
+      if (normalizedType === 'gear' && (orig.attributes?.might ?? 0) > 0) {
+        normalizedType = 'unit';
+      }
       const card = {
         id: orig.id,
         enName: orig.name,
         name: vi.name || orig.name,
-        type: (orig.type || 'Unit').toLowerCase(),
+        type: normalizedType,
         cost: orig.attributes?.energy ?? 1,
         might: orig.attributes?.might ?? 0,
         powerCost: (pwr > 0 && dom) ? { [dom]: pwr } : {},
@@ -55,14 +59,39 @@
       emoji: d.emoji,
       domains: d.domains,
       description: d.description,
+      defaultBattlefieldId: d.defaultBattlefieldId || null,
+      recommendedBattlefieldIds: d.recommendedBattlefieldIds || [],
       legend: buildCard(d.legendId),
       champion: { ...buildCard(d.championId), isChampion: true },
       cards: (d.cards || []).map(entry => buildCard(entry.id, entry.copies)).filter(Boolean)
     }));
 
+    // Toàn bộ Chiến Trường & Tướng Chủ Lực chính thức trong data/cards.json
+    const seenBf = new Set();
+    const ALL_BATTLEFIELDS = [...(decksData.battlefields || [])];
+    ALL_BATTLEFIELDS.forEach(b => seenBf.add(b.id));
+    rawCards.forEach(c => {
+      if (c.type === 'Battlefield' && !c.printing?.alternate_art && !seenBf.has(c.id) && c.image?.url) {
+        seenBf.add(c.id);
+        ALL_BATTLEFIELDS.push({
+          id: c.id,
+          enName: c.name,
+          name: (viMap[c.id]?.name) || c.name,
+          imageUrl: c.image.url,
+          enText: c.text?.plain || '',
+          effectText: (viMap[c.id]?.desc) || c.text?.plain || 'Chiến trường chính thức Riftbound TCG.'
+        });
+      }
+    });
+
+    const ALL_CHAMPIONS = rawCards
+      .filter(c => c.supertype === 'Champion' && !c.printing?.alternate_art && c.image?.url)
+      .map(c => ({ ...buildCard(c.id), isChampion: true }));
+
     return {
       DOMAINS: decksData.domains || {},
-      BATTLEFIELDS_POOL: decksData.battlefields || [],
+      BATTLEFIELDS_POOL: ALL_BATTLEFIELDS,
+      ALL_CHAMPIONS,
       STARTER_DECKS,
       GLOSSARY: decksData.glossary || []
     };
@@ -80,6 +109,7 @@
     const db = assembleDatabase(rawCards, decksData, viMap);
     window.DOMAINS = db.DOMAINS;
     window.BATTLEFIELDS_POOL = db.BATTLEFIELDS_POOL;
+    window.ALL_CHAMPIONS = db.ALL_CHAMPIONS;
     window.STARTER_DECKS = db.STARTER_DECKS;
     window.GLOSSARY = db.GLOSSARY;
     return db;

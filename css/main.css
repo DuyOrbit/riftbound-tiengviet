@@ -796,7 +796,7 @@ body.in-lobby .hud-bar {
 .playmat {
   flex: 1;
   display: grid;
-  grid-template-rows: minmax(0, 1.05fr) minmax(0, 1.32fr) minmax(0, 1.30fr) clamp(94px, 15.2vh, 132px);
+  grid-template-rows: minmax(0, 1.05fr) minmax(0, 1.32fr) minmax(0, 1.28fr) clamp(94px, 16.2vh, 162px);
   padding: 3px 8px 2px;
   gap: 3px;
   overflow: hidden;
@@ -806,7 +806,7 @@ body.in-lobby .hud-bar {
 
 .mat-half {
   display: grid;
-  grid-template-columns: clamp(132px, 12vw, 168px) minmax(0, 1fr) clamp(136px, 12vw, 168px);
+  grid-template-columns: clamp(150px, 13.5vw, 206px) minmax(0, 1fr) clamp(136px, 12vw, 172px);
   gap: 7px;
   min-height: 0;
   overflow: hidden;
@@ -833,8 +833,8 @@ body.in-lobby .hud-bar {
 }
 
 .mat-slot {
-  width: clamp(54px, 7.2vh, 74px);
-  height: clamp(74px, 10vh, 104px);
+  width: clamp(66px, 8.8vh, 92px);
+  height: clamp(92px, 12.2vh, 128px);
   border: 1px dashed rgba(200, 155, 60, 0.35);
   border-radius: 7px;
   display: flex;
@@ -842,6 +842,13 @@ body.in-lobby .hud-bar {
   justify-content: center;
   font-size: 0.65rem;
   color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.mat-slot .card.mini {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
 }
 
 .mat-center {
@@ -1115,7 +1122,7 @@ body.in-lobby .hud-bar {
   margin: 0 6px;
 }
 
-/* FLOATING HAND DOCK (NẰM TRONG HÀNG GRID RIÊNG, HIỆN ĐỦ KHÔNG BỊ CẮT ĐÁY) */
+/* FLOATING HAND DOCK (NẰM TRONG HÀNG GRID RIÊNG, KHÔNG CẮT ĐẦU LÁ KHI RÊ CHUỘT) */
 .hand-dock {
   height: 100%;
   min-height: 0;
@@ -1124,8 +1131,9 @@ body.in-lobby .hud-bar {
   justify-content: center;
   padding: 2px 10px 4px;
   background: linear-gradient(transparent, rgba(4, 9, 18, 0.95) 40%);
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: visible;
+  position: relative;
+  z-index: 35;
 }
 
 .hand-cards {
@@ -1135,11 +1143,11 @@ body.in-lobby .hud-bar {
   padding-top: 0;
 }
 
-/* CARDS (CO THEO CHIỀU CAO MÀN HÌNH, KHÔNG BỊ CẮT ĐÁY) */
+/* CARDS (TO RÕ TRÊN 1920x1080, VẪN VỪA KHÍT 1366x650) */
 .card {
-  width: clamp(62px, 9.6vh, 88px);
-  min-width: clamp(62px, 9.6vh, 88px);
-  height: clamp(86px, 13.4vh, 120px);
+  width: clamp(62px, 10.4vh, 110px);
+  min-width: clamp(62px, 10.4vh, 110px);
+  height: clamp(86px, 14.5vh, 154px);
   background: #0e1c36;
   border: 2px solid var(--border-dim);
   border-radius: 8px;
@@ -1391,9 +1399,21 @@ body.in-lobby .hud-bar {
 }
 
 .card.mini {
-  width: clamp(64px, 9.4vh, 78px);
-  min-width: clamp(64px, 9.4vh, 78px);
-  height: clamp(90px, 13.2vh, 108px);
+  width: clamp(64px, 10.5vh, 100px);
+  min-width: clamp(64px, 10.5vh, 100px);
+  height: clamp(90px, 14.6vh, 140px);
+}
+
+/* MULLIGAN & SHOWDOWN: LÁ BÀI TO RÕ ĐỂ ĐỌC DỄ DÀNG */
+.mulligan-hand .card {
+  width: clamp(128px, 14vw, 176px);
+  min-width: clamp(128px, 14vw, 176px);
+  height: clamp(178px, 19.5vw, 246px);
+}
+.sd-units .card.mini {
+  width: 112px;
+  min-width: 112px;
+  height: 156px;
 }
 
 /* RIGHT LOG DRAWER */
@@ -1504,7 +1524,7 @@ body.in-lobby .hud-bar {
   box-shadow: 0 20px 50px rgba(0, 0, 0, 0.75);
 }
 .modal-lg { width: 840px; max-width: 100%; }
-.modal-md { width: 660px; max-width: 100%; }
+.modal-md { width: 820px; max-width: 96vw; }
 .modal-sm { width: 420px; max-width: 100%; }
 
 .modal-header {
@@ -1799,6 +1819,26 @@ body.in-lobby .hud-bar {
   box-shadow: 0 0 30px rgba(241, 196, 15, 0.8) !important;
 }
 
+.vfx-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 1550;
+}
+
+.vfx-dmg-pop {
+  position: fixed;
+  font-size: 1.85rem;
+  font-weight: 900;
+  color: #ff2a6d;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.9), 0 0 14px rgba(255, 42, 109, 0.85);
+  pointer-events: none;
+  z-index: 1560;
+  will-change: transform, opacity;
+}
+
 /* REDUCE MOTION SUPPORT */
 body.reduce-motion *,
 body.reduce-motion *::before,
@@ -1826,21 +1866,21 @@ body.reduce-motion *::after {
   position: fixed;
   right: 16px;
   bottom: 152px;
-  width: 380px;
+  width: 450px;
   max-width: calc(100vw - 32px);
   background: rgba(7, 15, 30, 0.97);
   border: 2px solid var(--border-gold);
   border-radius: 12px;
-  padding: 10px;
+  padding: 12px;
   display: grid;
-  grid-template-columns: 145px 1fr;
-  gap: 10px;
+  grid-template-columns: 195px 1fr;
+  gap: 12px;
   z-index: 2000;
   pointer-events: none;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.85);
 }
 .card-tooltip.hidden { display: none; }
-.card-tooltip img { width: 145px; border-radius: 7px; }
+.card-tooltip img { width: 195px; border-radius: 8px; }
 .tt-info { display: flex; flex-direction: column; gap: 5px; }
 .tt-title-vi { font-size: 0.92rem; font-weight: 800; color: var(--gold); }
 .tt-title-en { font-size: 0.74rem; color: var(--cyan); font-weight: 600; }

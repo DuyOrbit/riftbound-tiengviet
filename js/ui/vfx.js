@@ -193,6 +193,145 @@ function showChampionCutscene(champ) {
       resolve();
     };
     overlay.addEventListener('click', finish);
-    const t = setTimeout(finish, 1000);
+    const t = setTimeout(finish, ANIM_CONFIG.ms(ANIM_CONFIG.champion.cutsceneMs));
   });
+}
+
+// --- GIAO TRANH 3 NHỊP (WEB ANIMATIONS API: LẤY ĐÀ 100ms -> LAO TỚI 200ms -> KHỰNG 80ms + RUNG + TRỞ VỀ) ---
+function spawnDamagePop(x, y, dmgAmount) {
+  if (STATE.reduceMotion || !dmgAmount) return;
+  const el = document.createElement('div');
+  el.className = 'vfx-dmg-pop';
+  el.textContent = `-${dmgAmount}`;
+  el.style.left = `${x}px`;
+  el.style.top = `${y}px`;
+  document.body.appendChild(el);
+
+  const dur = ANIM_CONFIG.ms(ANIM_CONFIG.combat.dmgPopMs);
+  const anim = el.animate([
+    { transform: 'translate(-50%, -50%) scale(0.4)', opacity: 0 },
+    { transform: 'translate(-50%, -75%) scale(1.45)', opacity: 1, offset: 0.25 },
+    { transform: 'translate(-50%, -105%) scale(1.0)', opacity: 1, offset: 0.55 },
+    { transform: 'translate(-50%, -145%) scale(0.9)', opacity: 0 }
+  ], { duration: dur, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' });
+  anim.onfinish = () => el.remove();
+}
+
+function shatterUnitToTrash(fromEl, toSelector, color = '#ff2a6d') {
+  return new Promise(resolve => {
+    if (STATE.reduceMotion || !fromEl) { resolve(); return; }
+    const canvas = document.getElementById('vfxCanvas');
+    const toEl = document.querySelector(toSelector);
+    if (!canvas || !toEl) { resolve(); return; }
+
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+    const ctx = canvas.getContext('2d');
+    const fr = fromEl.getBoundingClientRect();
+    const tr = toEl.getBoundingClientRect();
+    const sx = fr.left + fr.width / 2;
+    const sy = fr.top + fr.height / 2;
+    const tx = tr.left + tr.width / 2;
+    const ty = tr.top + tr.height / 2;
+
+    const shards = Array.from({ length: 14 }, (_, i) => {
+      const ang = (Math.PI * 2 * i) / 14 + (Math.random() - 0.5) * 0.4;
+      const spread = 26 + Math.random() * 44;
+      return {
+        bx: sx + Math.cos(ang) * spread,
+        by: sy + Math.sin(ang) * spread,
+        size: 4 + Math.random() * 5,
+        rot: Math.random() * Math.PI
+      };
+    });
+
+    const dur = ANIM_CONFIG.ms(ANIM_CONFIG.combat.shatterMs);
+    const start = performance.now();
+
+    function frame(now) {
+      const t = Math.min(1, (now - start) / dur);
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      shards.forEach(s => {
+        // 0..0.38: bung mảnh ra; 0.38..1: bay gom về Mộ
+        let x, y, alpha;
+        if (t < 0.38) {
+          const p = t / 0.38;
+          x = sx + (s.bx - sx) * p;
+          y = sy + (s.by - sy) * p;
+          alpha = 1;
+        } else {
+          const p = (t - 0.38) / 0.62;
+          const ease = p * p;
+          x = s.bx + (tx - s.bx) * ease;
+          y = s.by + (ty - s.by) * ease;
+          alpha = 1 - p * 0.85;
+        }
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, alpha);
+        ctx.translate(x, y);
+        ctx.rotate(s.rot + t * 5);
+        ctx.fillStyle = color;
+        ctx.fillRect(-s.size / 2, -s.size / 2, s.size, s.size);
+        ctx.restore();
+      });
+
+      if (t < 1) requestAnimationFrame(frame);
+      else {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        resolve();
+      }
+    }
+    requestAnimationFrame(frame);
+  });
+}
+
+async function playCombatStrikeSequence({ pDmg, aDmg }) {
+  if (STATE.reduceMotion) { playSfx('combat'); return; }
+  const cfg = ANIM_CONFIG.combat;
+  const plWrap = document.getElementById('sdPlayerUnits');
+  const aiWrap = document.getElementById('sdAiUnits');
+  const modal = document.querySelector('#showdownModal .modal');
+  if (!plWrap || !aiWrap) { playSfx('combat'); return; }
+
+  const windup = ANIM_CONFIG.ms(cfg.windupMs);
+  const lunge = ANIM_CONFIG.ms(cfg.lungeMs);
+  const hitStop = ANIM_CONFIG.ms(cfg.hitStopMs);
+  const recover = ANIM_CONFIG.ms(cfg.recoverMs);
+
+  // Nhịp 1: Lấy đà (100ms)
+  await Promise.all([
+    plWrap.animate([{ transform: 'translateX(0) scale(1)' }, { transform: 'translateX(-14px) scale(0.96)' }], { duration: windup, easing: cfg.easingWindup, fill: 'forwards' }).finished,
+    aiWrap.animate([{ transform: 'translateX(0) scale(1)' }, { transform: 'translateX(14px) scale(0.96)' }], { duration: windup, easing: cfg.easingWindup, fill: 'forwards' }).finished
+  ]);
+
+  // Nhịp 2: Lao tới va chạm (200ms)
+  await Promise.all([
+    plWrap.animate([{ transform: 'translateX(-14px) scale(0.96)' }, { transform: 'translateX(42px) scale(1.1)' }], { duration: lunge, easing: cfg.easingLunge, fill: 'forwards' }).finished,
+    aiWrap.animate([{ transform: 'translateX(14px) scale(0.96)' }, { transform: 'translateX(-42px) scale(1.1)' }], { duration: lunge, easing: cfg.easingLunge, fill: 'forwards' }).finished
+  ]);
+
+  // ĐÚNG THỜI ĐIỂM VA CHẠM: phát âm thanh + bật số sát thương + khựng 80ms + rung!
+  playSfx('combat');
+  const pr = plWrap.getBoundingClientRect();
+  const ar = aiWrap.getBoundingClientRect();
+  if (pDmg > 0) spawnDamagePop(ar.left + ar.width / 2, ar.top + ar.height / 2, pDmg);
+  if (aDmg > 0) spawnDamagePop(pr.left + pr.width / 2, pr.top + pr.height / 2, aDmg);
+
+  if (modal) {
+    modal.animate([
+      { transform: 'translateX(0)' },
+      { transform: 'translateX(-7px)' },
+      { transform: 'translateX(7px)' },
+      { transform: 'translateX(-4px)' },
+      { transform: 'translateX(0)' }
+    ], { duration: hitStop + 80, easing: 'ease-out' });
+  }
+  await new Promise(r => setTimeout(r, hitStop));
+
+  // Nhịp 3: Trở về vị trí
+  await Promise.all([
+    plWrap.animate([{ transform: 'translateX(42px) scale(1.1)' }, { transform: 'translateX(0) scale(1)' }], { duration: recover, easing: cfg.easingRecover, fill: 'forwards' }).finished,
+    aiWrap.animate([{ transform: 'translateX(-42px) scale(1.1)' }, { transform: 'translateX(0) scale(1)' }], { duration: recover, easing: cfg.easingRecover, fill: 'forwards' }).finished
+  ]);
 }
