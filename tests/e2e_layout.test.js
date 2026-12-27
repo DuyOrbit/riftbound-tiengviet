@@ -139,13 +139,46 @@ const VIEWPORTS = [
       assert.ok(endBtn.y + endBtn.height <= hand.y + 2, `[${vp.width}x${vp.height}] Nút Kết Thúc Lượt đè Hand`);
       assert.ok(hand.y + hand.height <= vp.height + 2, `[${vp.width}x${vp.height}] Hand tràn đáy màn hình`);
 
+      // Kiểm tra lá trên bàn cao tối thiểu 90px (lá đứng thẳng) và mọi lá trên tay nằm trọn trong màn hình!
+      const uprightBoardCard = await page.locator('#playerBaseUnits .card:not(.exhausted)').first().boundingBox();
+      assert.ok(uprightBoardCard.height >= 89.5, `[${vp.width}x${vp.height}] Lá trên bàn quá nhỏ (${uprightBoardCard.height}px < 90px)`);
+      const handCardCount = await page.locator('#playerHand .card').count();
+      for (let i = 0; i < handCardCount; i++) {
+        const hc = await page.locator('#playerHand .card').nth(i).boundingBox();
+        assert.ok(hc.y + hc.height <= vp.height + 2, `[${vp.width}x${vp.height}] Lá trên tay #${i} bị cắt ở đáy (${hc.y + hc.height} > ${vp.height})`);
+      }
+
       const shotPath = path.join(OUT_DIR, `layout_${vp.width}x${vp.height}.png`);
       await page.screenshot({ path: shotPath });
-      console.log(`✅ PASS Layout ${vp.width}x${vp.height}: Không khu nào chồng đè! Đã chụp: ${shotPath}`);
+      console.log(`✅ PASS Layout ${vp.width}x${vp.height}: Lá bàn=${Math.round(uprightBoardCard.height)}px, không khu nào chồng đè! Đã chụp: ${shotPath}`);
       await page.close();
     }
 
-    console.log('\n🎉 TẤT CẢ 3/3 KÍCH THƯỚC MÀN HÌNH ĐỀU PASS 100%!');
+    // 5. Test riêng 1366x650 TRONG TUTORIAL: bảng Tutorial chiếm hàng riêng, không đè bàn, mọi lá trọn màn hình!
+    {
+      const page = await browser.newPage({ viewport: { width: 1366, height: 650 } });
+      await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
+      await page.waitForSelector('#p1DeckPills .deck-pill', { timeout: 8000 });
+      await page.click('#cardModeTutorial');
+      await page.waitForSelector('#tutPickerModal:not(.hidden)');
+      await page.locator('#tutLessonList .tut-lesson-item').nth(0).click();
+      await page.waitForSelector('#tutorialBanner:not(.hidden)');
+      await page.waitForTimeout(320);
+
+      const tutBar = await page.locator('#tutorialBanner').boundingBox();
+      const opp = await page.locator('.opp-half').boundingBox();
+      const handCard = await page.locator('#playerHand .card').first().boundingBox();
+
+      assert.ok(tutBar.y + tutBar.height <= opp.y + 2, `Bảng Tutorial (${tutBar.y + tutBar.height}) đè lên khu Đối thủ (${opp.y})!`);
+      assert.ok(handCard.y + handCard.height <= 650 + 2, `Trong Tutorial 1366x650 lá tay bài bị cắt ở đáy (${handCard.y + handCard.height} > 650)!`);
+
+      const tutShot = path.join(OUT_DIR, 'layout_tutorial_1366x650.png');
+      await page.screenshot({ path: tutShot });
+      console.log(`✅ PASS Layout Tutorial 1366x650: Bảng Tutorial không đè bàn, lá tay bài trọn màn hình! Đã chụp: ${tutShot}`);
+      await page.close();
+    }
+
+    console.log('\n🎉 TẤT CẢ 4/4 BÀI TEST LAYOUT (BAO GỒM TUTORIAL 1366x650) ĐỀU PASS 100%!');
   } finally {
     await browser.close();
     server.close();
