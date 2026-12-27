@@ -701,9 +701,6 @@ function startTutorialLesson(lessonId) {
   STATE.gameOver = false;
   STATE.selectedUnitUid = null;
   STATE.pendingCardTarget = null;
-  // Luật #1: Sau mỗi combat, hồi toàn bộ damage của mọi unit!
-  RiftEngine.healAllUnits(STATE);
-
   STATE.showdown = null;
   STATE.history = [];
   STATE.tutorial = { active: true, lessonId, stepIdx: 0, showingExplain: false, step: 0 };
@@ -1174,9 +1171,6 @@ function startGame(playerDeckId, opponentDeckId = null, mode = 'ai') {
   STATE.gameOver = false;
   STATE.selectedUnitUid = null;
   STATE.pendingCardTarget = null;
-  // Luật #1: Sau mỗi combat, hồi toàn bộ damage của mọi unit!
-  RiftEngine.healAllUnits(STATE);
-
   STATE.showdown = null;
   STATE.history = [];
   STATE.tutorial = { active: false, step: 0 };

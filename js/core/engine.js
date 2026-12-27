@@ -96,6 +96,7 @@
   // Luật #1: Hồi toàn bộ damage của mọi unit (sau mỗi combat & cuối lượt)
   function healAllUnits(state) {
     ['player', 'ai'].forEach(who => {
+      if (!state[who]) return;
       (state[who].base || []).forEach(u => { u.damage = 0; });
       (state.battlefields || []).forEach(bf => {
         getLane(bf, who).forEach(u => { u.damage = 0; });
