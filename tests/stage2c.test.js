@@ -1,6 +1,6 @@
 // Test tự động cho hệ thống "lá dùng được thì phát sáng" (getUsableActions) & Timing [Action]/[Reaction]/[Hidden]
 const assert = require('assert');
-const RiftEngine = require('../engine.js');
+const RiftEngine = require('../js/core/engine.js');
 
 function makeState() {
   return {

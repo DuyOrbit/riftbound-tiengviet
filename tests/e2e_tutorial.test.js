@@ -34,16 +34,38 @@ function startStaticServer() {
   });
 }
 
+function detectBrowserExecutable() {
+  if (process.env.CHROME_PATH && fs.existsSync(process.env.CHROME_PATH)) {
+    return process.env.CHROME_PATH;
+  }
+  const candidates = [
+    // Windows
+    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe',
+    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
+    'C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe',
+    // macOS
+    '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+    '/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge',
+    // Linux
+    '/usr/bin/google-chrome',
+    '/usr/bin/chromium',
+    '/usr/bin/chromium-browser'
+  ];
+  return candidates.find(p => fs.existsSync(p)) || undefined;
+}
+
 (async () => {
   const { server, port } = await startStaticServer();
-  const browser = await chromium.launch({
-    executablePath: 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-    headless: true
-  });
+  const exePath = detectBrowserExecutable();
+  const browser = await chromium.launch(exePath ? { executablePath: exePath, headless: true } : { channel: 'chrome', headless: true });
 
   try {
     const page = await browser.newPage({ viewport: { width: 1366, height: 768 } });
-    await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'domcontentloaded' });
+    await page.goto(`http://127.0.0.1:${port}/`, { waitUntil: 'networkidle' });
+    // Chờ dữ liệu JSON nạp xong (p1DeckPills có nút)
+    await page.waitForSelector('#p1DeckPills .deck-pill', { timeout: 8000 });
 
     // Mở Tutorial Picker & chọn Bài 1
     await page.click('#cardModeTutorial');

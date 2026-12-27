@@ -2473,4 +2473,11 @@ function renderUnitRow(elId, units, owner, keepLabel = false, unitsUsability = n
 }
 
 // (Deck Builder đã tách sang js/deck/deckbuilder.js)
-initUI();
+(async function bootstrapApp() {
+  try {
+    await RiftCardsLoader.loadBrowser();
+    initUI();
+  } catch (err) {
+    console.error('Không nạp được dữ liệu JSON:', err);
+  }
+})();

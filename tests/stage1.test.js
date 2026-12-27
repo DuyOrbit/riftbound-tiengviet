@@ -1,6 +1,6 @@
 // Test tự động cho Giai đoạn 1 (đã cập nhật theo luật Ganking, Move về Base & PvP phản ứng lần lượt)
 const assert = require('assert');
-const RiftEngine = require('../engine.js');
+const RiftEngine = require('../js/core/engine.js');
 
 function makeState() {
   return {

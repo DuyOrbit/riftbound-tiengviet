@@ -4,9 +4,9 @@
 
 ## Cách chạy
 - Bật WAMP và mở trình duyệt tại: `http://localhost/riftbound/`
-- Chạy test tự động bằng Node.js:
+- Chạy test tự động bằng Node.js (toàn bộ test import trực tiếp từ `js/` và `data/`):
   ```bash
-  node tests/e2e_tutorial.test.js   # Test trình duyệt thật (Playwright + Chrome) qua cả 5 bài Tutorial
+  node tests/e2e_tutorial.test.js   # Test trình duyệt thật (Playwright, tự tìm Chrome/Edge/Brave) qua 5 bài Tutorial
   node tests/stage1.test.js         # Test sửa lỗi di chuyển, kiểm soát chiến trường, Showdown 2 người
   node tests/stage2.test.js         # Test luật cốt lõi (Channel 3 rune, Energy/Power, Final Point, Burn Out)
   node tests/stage2b.test.js        # Test Accelerate tự chọn & rules.vi.json

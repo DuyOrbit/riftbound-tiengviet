@@ -1,6 +1,6 @@
 // Test tự động cho Giai đoạn 2: Luật Cốt Lõi (Core Rules)
 const assert = require('assert');
-const RiftEngine = require('../engine.js');
+const RiftEngine = require('../js/core/engine.js');
 
 function makeState() {
   return {

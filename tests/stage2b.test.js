@@ -1,12 +1,12 @@
 // Test tự động cho phần ưu tiên trước Giai đoạn 3: powerCost, Accelerate tự chọn, rules.vi.json
 const assert = require('assert');
 const fs = require('fs');
-const vm = require('vm');
-const RiftEngine = require('../engine.js');
+const path = require('path');
+const RiftEngine = require('../js/core/engine.js');
+const RiftCardsLoader = require('../js/core/cards-loader.js');
 
-// Load cards.js
-const cardsCode = fs.readFileSync('./cards.js', 'utf8') + '\n;JSON.stringify({ STARTER_DECKS })';
-const { STARTER_DECKS } = JSON.parse(vm.runInNewContext(cardsCode, {}));
+// Load từ data/cards.json + data/decks.json + data/cards.vi.json
+const { STARTER_DECKS } = RiftCardsLoader.loadNode(path.resolve(__dirname, '..'));
 
 // TEST 1: Kiểm tra powerCost & accelerateCost đã đồng bộ từ data/cards.json
 {

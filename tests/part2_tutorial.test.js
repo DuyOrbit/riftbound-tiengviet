@@ -1,12 +1,11 @@
 // Test tự động Phần 2: Kiểm chứng toàn bộ 5 Bài Tutorial theo kịch bản cố định & Core Rules
 const assert = require('assert');
-const fs = require('fs');
-const vm = require('vm');
-const RiftEngine = require('../engine.js');
-const RiftTutorial = require('../tutorial.js');
+const path = require('path');
+const RiftEngine = require('../js/core/engine.js');
+const RiftTutorial = require('../js/modes/tutorial.js');
+const RiftCardsLoader = require('../js/core/cards-loader.js');
 
-const cardsCode = fs.readFileSync('./cards.js', 'utf8') + '\n;JSON.stringify({ STARTER_DECKS })';
-const { STARTER_DECKS } = JSON.parse(vm.runInNewContext(cardsCode, {}));
+const { STARTER_DECKS } = RiftCardsLoader.loadNode(path.resolve(__dirname, '..'));
 
 const jinxDeck = STARTER_DECKS.find(d => d.id === 'jinx');
 const leeDeck = STARTER_DECKS.find(d => d.id === 'leesin');

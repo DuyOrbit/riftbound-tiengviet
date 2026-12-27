@@ -1,18 +1,16 @@
 // js/core/cards-loader.js
-// Cung cấp hàm đọc data/decks.json + data/cards.vi.json + data/cards.json (mỗi lá định nghĩa 1 lần).
-// Tương thích hoàn toàn với biến toàn cục DOMAINS, BATTLEFIELDS_POOL, STARTER_DECKS, GLOSSARY.
+// Nạp toàn bộ dữ liệu lá bài, bộ bài và bản dịch từ data/cards.json, data/decks.json, data/cards.vi.json.
+// Mỗi lá bài chỉ định nghĩa 1 lần. Chạy được cả trên trình duyệt (fetch) và Node.js (fs) cho test tự động.
 
-async function loadCardDatabaseFromJson() {
-  try {
-    const [cardsRes, decksRes, viRes] = await Promise.all([
-      fetch('data/cards.json'),
-      fetch('data/decks.json'),
-      fetch('data/cards.vi.json')
-    ]);
-    if (!cardsRes.ok || !decksRes.ok || !viRes.ok) return null;
-    const rawCards = (await cardsRes.json()).cards || [];
-    const decksData = await decksRes.json();
-    const viMap = await viRes.json();
+(function (root, factory) {
+  if (typeof module === 'object' && module.exports) {
+    module.exports = factory();
+  } else {
+    root.RiftCardsLoader = factory();
+  }
+}(typeof self !== 'undefined' ? self : this, function () {
+
+  function assembleDatabase(rawCards, decksData, viMap) {
     const byId = Object.fromEntries(rawCards.map(c => [c.id, c]));
 
     const buildCard = (id, copies) => {
@@ -51,8 +49,50 @@ async function loadCardDatabaseFromJson() {
       return card;
     };
 
-    return { rawCards, decksData, viMap, buildCard };
-  } catch (e) {
-    return null;
+    const STARTER_DECKS = (decksData.decks || []).map(d => ({
+      id: d.id,
+      name: d.name,
+      emoji: d.emoji,
+      domains: d.domains,
+      description: d.description,
+      legend: buildCard(d.legendId),
+      champion: { ...buildCard(d.championId), isChampion: true },
+      cards: (d.cards || []).map(entry => buildCard(entry.id, entry.copies)).filter(Boolean)
+    }));
+
+    return {
+      DOMAINS: decksData.domains || {},
+      BATTLEFIELDS_POOL: decksData.battlefields || [],
+      STARTER_DECKS,
+      GLOSSARY: decksData.glossary || []
+    };
   }
-}
+
+  async function loadBrowser() {
+    const [cardsRes, decksRes, viRes] = await Promise.all([
+      fetch('data/cards.json'),
+      fetch('data/decks.json'),
+      fetch('data/cards.vi.json')
+    ]);
+    const rawCards = (await cardsRes.json()).cards || [];
+    const decksData = await decksRes.json();
+    const viMap = await viRes.json();
+    const db = assembleDatabase(rawCards, decksData, viMap);
+    window.DOMAINS = db.DOMAINS;
+    window.BATTLEFIELDS_POOL = db.BATTLEFIELDS_POOL;
+    window.STARTER_DECKS = db.STARTER_DECKS;
+    window.GLOSSARY = db.GLOSSARY;
+    return db;
+  }
+
+  function loadNode(rootDir) {
+    const fs = require('fs');
+    const path = require('path');
+    const rawCards = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/cards.json'), 'utf8')).cards || [];
+    const decksData = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/decks.json'), 'utf8'));
+    const viMap = JSON.parse(fs.readFileSync(path.join(rootDir, 'data/cards.vi.json'), 'utf8'));
+    return assembleDatabase(rawCards, decksData, viMap);
+  }
+
+  return { assembleDatabase, loadBrowser, loadNode };
+}));
