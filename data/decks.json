@@ -188,7 +188,7 @@
           "copies": 1
         },
         {
-          "id": "ogn-084-298",
+          "id": "rad-124-167",
           "copies": 1
         },
         {
@@ -207,6 +207,9 @@
           "id": "ogn-211-298",
           "copies": 2
         }
+      ],
+      "domainExceptions": [
+        "rad-124-167"
       ],
       "defaultBattlefieldId": "unl-218-219",
       "recommendedBattlefieldIds": [

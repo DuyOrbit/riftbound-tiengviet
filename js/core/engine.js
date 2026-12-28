@@ -104,12 +104,16 @@
     });
   }
 
-  // Luật #5: Reset scoredBattlefieldsThisTurn và conqueredThisTurn của CẢ HAI người mỗi đầu lượt
+  // Luật #5: Reset scoredBattlefieldsThisTurn, conqueredThisTurn và buff/debuff trong lượt của CẢ HAI người mỗi đầu lượt
   function resetTurnScoring(state) {
     ['player', 'ai'].forEach(who => {
       if (!state[who]) return;
       state[who].scoredBattlefieldsThisTurn = {};
       state[who].conqueredThisTurn = {};
+      (state[who].base || []).forEach(u => { u.tempMightMod = 0; u.tempShield = 0; });
+      (state.battlefields || []).forEach(bf => {
+        getLane(bf, who).forEach(u => { u.tempMightMod = 0; u.tempShield = 0; });
+      });
     });
   }
 
@@ -134,12 +138,12 @@
     return getOwnKeywordValue(unit, 'Tank') > 0;
   }
 
-  // Luật #2: Might trong combat (gồm Assault khi công, Shield khi thủ, buff tạm; nếu bị Stun thì không gây sát thương = 0 khi tính công)
+  // Luật #2: Might trong combat (gồm Assault khi công, Shield khi thủ, buff/debuff tạm; nếu bị Stun thì không gây sát thương = 0 khi tính công)
   function getUnitCombatMight(unit, isAttacker, tempBonus = 0, forDamage = false) {
     if (forDamage && unit.stunned) return 0;
-    let m = (unit.might || 0) + (tempBonus || 0);
+    let m = (unit.might || 0) + (unit.tempMightMod || 0) + (tempBonus || 0);
     if (isAttacker) m += getOwnKeywordValue(unit, 'Assault');
-    else m += getOwnKeywordValue(unit, 'Shield');
+    else m += getOwnKeywordValue(unit, 'Shield') + (unit.tempShield || 0);
     return Math.max(0, m);
   }
 
@@ -183,12 +187,13 @@
     const totalCount = mainCount + (deck.champion ? 1 : 0);
     if (totalCount < 40) errors.push(`Deck ${deck.id} chỉ có ${totalCount} lá (tối thiểu 40 tính cả Chosen Champion).`);
     const allowedDomains = new Set((deck.domains || []).map(d => d.toLowerCase()));
+    const exceptions = new Set((deck.domainExceptions || []).map(id => id.toLowerCase()));
     const byName = {};
     (deck.cards || []).forEach(c => {
       const n = (c.enName || c.name || c.id).toLowerCase();
       byName[n] = (byName[n] || 0) + (c.copies || 1);
       if (byName[n] > 3) errors.push(`Deck ${deck.id}: lá "${c.enName || c.name}" vượt quá 3 bản (${byName[n]}).`);
-      if (allowedDomains.size > 0 && Array.isArray(c.domains)) {
+      if (allowedDomains.size > 0 && Array.isArray(c.domains) && !exceptions.has((c.id || '').toLowerCase())) {
         const bad = c.domains.filter(dm => !allowedDomains.has(dm.toLowerCase()));
         if (bad.length > 0) errors.push(`Deck ${deck.id}: lá "${c.enName || c.name}" sai domain [${bad.join(',')}] (chỉ cho phép ${[...allowedDomains].join('/')}).`);
       }
@@ -433,6 +438,13 @@
     if (eff === 'dmg_2' || eff === 'dmg_3') {
       const oppUnits = state[opp].base.length + state.battlefields.reduce((s, bf) => s + getLane(bf, opp).length, 0);
       if (oppUnits === 0) return { ok: false, reasonCode: 'NO_VALID_TARGET', reasonText: 'Chưa có đơn vị địch nào trên sân để chọn làm mục tiêu.' };
+    }
+    if (eff === 'disintegrate' || eff === 'get_excited') {
+      const bfUnits = state.battlefields.reduce((s, bf) => s + getLane(bf, opp).length, 0);
+      if (bfUnits === 0) return { ok: false, reasonCode: 'NO_VALID_TARGET', reasonText: 'Chỉ được chọn đơn vị địch đang ở CHIẾN TRƯỜNG (không chọn được quân ở Căn Cứ).' };
+      if (eff === 'get_excited' && state[who].hand.filter(c => c.uid !== card.uid).length === 0) {
+        return { ok: false, reasonCode: 'NO_VALID_TARGET', reasonText: 'Get Excited! cần ít nhất 1 lá bài khác trên tay để bỏ.' };
+      }
     }
     if (eff === 'gear_plus_2') {
       const myUnits = state[who].base.length + state.battlefields.reduce((s, bf) => s + getLane(bf, who).length, 0);

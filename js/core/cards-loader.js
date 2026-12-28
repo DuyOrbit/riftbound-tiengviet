@@ -60,6 +60,7 @@
       emoji: d.emoji,
       domains: d.domains,
       description: d.description,
+      domainExceptions: d.domainExceptions || [],
       defaultBattlefieldId: d.defaultBattlefieldId || null,
       recommendedBattlefieldIds: d.recommendedBattlefieldIds || [],
       legend: buildCard(d.legendId),

@@ -1515,20 +1515,63 @@ async function onHandCardClick(cardUid) {
       addLog(`✨ ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} dùng Find Your Center (${realCost} Energy): Rút 1 lá & lật 1 Cổ Ngữ xoay ngang!`, actor === 'player' ? 'log-player' : 'log-ai');
       render();
       updateCoachHint();
-    } else if (card.effect === 'disintegrate' || card.effect === 'get_excited' || card.effect === 'charm' || card.effect === 'rune_prison') {
+    } else if (card.effect === 'disintegrate' || card.effect === 'get_excited') {
+      const oppBfUnits = STATE.battlefields.reduce((s, bf) => s + RiftEngine.getLane(bf, opp).length, 0);
+      if (oppBfUnits === 0) {
+        setCoach(`⚠️ ${card.name} chỉ chọn được đơn vị địch đang ở CHIẾN TRƯỜNG (không chọn được quân ở Căn Cứ)!`);
+        return;
+      }
+      if (card.effect === 'get_excited' && p.hand.filter(c => c.uid !== card.uid).length === 0) {
+        setCoach('⚠️ Get Excited! cần ít nhất 1 lá bài khác trên tay để bỏ!');
+        return;
+      }
+      STATE.pendingCardTarget = { cardUid: card.uid, type: card.effect, amount: 3, name: card.name, cost: card.cost, powerCost: card.powerCost || {} };
+      setCoach(card.effect === 'disintegrate'
+        ? `🎯 Chọn 1 đơn vị địch ở CHIẾN TRƯỜNG để gây 3 sát thương bằng Disintegrate (nếu hạ được sẽ rút 1 lá)!`
+        : `🎯 Chọn 1 đơn vị địch ở CHIẾN TRƯỜNG để dùng Get Excited! (sau đó chọn 1 lá trên tay để bỏ)`);
+      render();
+    } else if (card.effect === 'charm' || card.effect === 'rune_prison') {
       if (getAllUnitsOf(opp).length === 0) {
         setCoach('⚠️ Chưa có đơn vị địch nào trên sân để chọn mục tiêu!');
         return;
       }
       STATE.pendingCardTarget = { cardUid: card.uid, type: card.effect, amount: 3, name: card.name, cost: card.cost, powerCost: card.powerCost || {} };
       const msgMap = {
-        disintegrate: `🎯 Chọn 1 đơn vị địch để gây 3 sát thương bằng Disintegrate (nếu hạ được sẽ rút 1 lá)!`,
-        get_excited: `🎯 Chọn 1 đơn vị địch để bỏ 1 lá trên tay và gây sát thương bằng Energy lá đó (Get Excited!)`,
         charm: `🎯 Chọn 1 đơn vị địch để di chuyển nó về Căn Cứ (Charm)!`,
         rune_prison: `🎯 Chọn 1 đơn vị địch để Làm Choáng (Stun) lượt này (Rune Prison)!`
       };
       setCoach(msgMap[card.effect]);
       render();
+    } else if (card.effect === 'high_note' || card.effect === 'moonlight_affliction') {
+      const allUnits = [...getAllUnitsOf(opp), ...getAllUnitsOf(actor)];
+      if (allUnits.length === 0) {
+        setCoach(`⚠️ Chưa có đơn vị nào trên sân để dùng ${card.name}!`);
+        return;
+      }
+      const chosen = await askUnitChoice(allUnits, `🎯 ${card.name}: Chọn 1 đơn vị để giảm Sức Mạnh lượt này`);
+      if (!chosen) return;
+      if (!spendEnergy(p, card.cost, card.powerCost || {})) return;
+      p.hand.splice(idx, 1);
+      p.trash.push(card);
+      const exhaustedCount = getAllUnitsOf(actor).filter(u => u.exhausted).length;
+      const delta = card.effect === 'high_note' ? exhaustedCount : 10;
+      chosen.tempMightMod = (chosen.tempMightMod || 0) - delta;
+      addLog(`🎵 ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} dùng ${card.name}: ${chosen.name} bị -${delta} Sức Mạnh lượt này!`, actor === 'player' ? 'log-player' : 'log-ai');
+      render();
+      updateCoachHint();
+    } else if (card.effect === 'for_demacia') {
+      const bfIdx = await askBattlefieldChoice('🛡️ For Demacia!: Chọn 1 Chiến Trường để đồng minh tại đó nhận [Shield 2] lượt này');
+      if (bfIdx === null || bfIdx === undefined) return;
+      if (!spendEnergy(p, card.cost, card.powerCost || {})) return;
+      p.hand.splice(idx, 1);
+      p.trash.push(card);
+      const lane = RiftEngine.getLane(STATE.battlefields[bfIdx], actor);
+      lane.forEach(u => { u.tempShield = (u.tempShield || 0) + 2; });
+      addLog(`🛡️ ${actor === 'player' ? 'Bạn' : 'Người Chơi 2'} dùng For Demacia! tại ${STATE.battlefields[bfIdx].name}: ${lane.length} đơn vị đồng minh nhận [Shield 2] lượt này!`, actor === 'player' ? 'log-player' : 'log-ai');
+      render();
+      updateCoachHint();
+    } else if (card.effect === 'encore') {
+      await castEncoreSpell(actor, idx, card);
     } else if (card.reaction) {
       setCoach(`⚡ "${card.name}" là Phép Phản Ứng — hãy dùng trong cửa sổ Giao Tranh (Showdown)!`);
     } else {
@@ -1609,7 +1652,7 @@ async function onPlayChampionClick() {
   } else updateCoachHint();
 }
 
-function onUnitClick(owner, unitUid) {
+async function onUnitClick(owner, unitUid) {
   if (!isHumanTurn() || STATE.phase !== 'ACTION' || STATE.gameOver) return;
   const actor = getActiveHumanKey();
   const opp = getOpponentOf(actor);
@@ -1635,8 +1678,22 @@ function onUnitClick(owner, unitUid) {
       return;
     }
     if ((t.type === 'disintegrate' || t.type === 'get_excited' || t.type === 'charm' || t.type === 'rune_prison') && owner === opp) {
-      const targetUnit = findUnitByUid(opp, unitUid);
+      const loc = RiftEngine.findUnitLocation(STATE, opp, unitUid);
+      const targetUnit = loc ? loc.unit : null;
       if (!targetUnit) return;
+      if ((t.type === 'disintegrate' || t.type === 'get_excited') && loc.zone !== 'battlefield') {
+        setCoach(`⚠️ ${t.name} chỉ được chọn đơn vị đang ở CHIẾN TRƯỜNG (không chọn được quân ở Căn Cứ)!`);
+        return;
+      }
+      let chosenDiscard = null;
+      if (t.type === 'get_excited') {
+        chosenDiscard = await askDiscardChoice(actor, t.cardUid);
+        if (!chosenDiscard) {
+          STATE.pendingCardTarget = null;
+          render();
+          return;
+        }
+      }
       if (!spendEnergy(STATE[actor], t.cost, t.powerCost || {})) return;
       const used = STATE[actor].hand.find(c => c.uid === t.cardUid);
       if (used) STATE[actor].trash.push(used);
@@ -1645,18 +1702,19 @@ function onUnitClick(owner, unitUid) {
       if (t.type === 'disintegrate') {
         targetUnit.damage = (targetUnit.damage || 0) + 3;
         addLog(`💥 Disintegrate gây 3 sát thương lên ${targetUnit.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
-        if (targetUnit.damage >= targetUnit.might) {
+        if (targetUnit.damage >= RiftEngine.getUnitCombatMight(targetUnit, false)) {
           removeUnit(opp, unitUid, true);
           drawCards(actor, 1);
           addLog(`☠️ ${targetUnit.name} bị tiêu diệt → Disintegrate rút thêm 1 lá!`, 'log-combat');
         }
       } else if (t.type === 'get_excited') {
-        const disc = STATE[actor].hand.shift();
-        const dmg = disc ? (disc.cost || 0) : 0;
-        if (disc) STATE[actor].trash.push(disc);
+        const dIdx = STATE[actor].hand.findIndex(c => c.uid === chosenDiscard.uid);
+        if (dIdx !== -1) STATE[actor].hand.splice(dIdx, 1);
+        STATE[actor].trash.push(chosenDiscard);
+        const dmg = chosenDiscard.cost || 0;
         targetUnit.damage = (targetUnit.damage || 0) + dmg;
-        addLog(`💥 Get Excited! bỏ ${disc ? disc.name : '0 lá'} → gây ${dmg} sát thương lên ${targetUnit.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
-        if (targetUnit.damage >= targetUnit.might) {
+        addLog(`💥 Get Excited! bỏ ${chosenDiscard.name} (${dmg} Energy) → gây ${dmg} sát thương lên ${targetUnit.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
+        if (targetUnit.damage >= RiftEngine.getUnitCombatMight(targetUnit, false)) {
           removeUnit(opp, unitUid, true);
           addLog(`☠️ ${targetUnit.name} bị tiêu diệt!`, 'log-combat');
         }
@@ -1679,44 +1737,6 @@ function onUnitClick(owner, unitUid) {
       STATE[actor].hand = STATE[actor].hand.filter(c => c.uid !== t.cardUid);
       targetUnit.might += t.amount;
       addLog(`🛠️ Gắn ${t.name} cho ${targetUnit.name} (+${t.amount} Sức Mạnh)!`, actor === 'player' ? 'log-player' : 'log-ai');
-      STATE.pendingCardTarget = null;
-      render();
-      updateCoachHint();
-      return;
-    }
-    if ((t.type === 'disintegrate' || t.type === 'get_excited' || t.type === 'charm' || t.type === 'rune_prison') && owner === opp) {
-      const targetUnit = findUnitByUid(opp, unitUid);
-      if (!targetUnit) return;
-      if (!spendEnergy(STATE[actor], t.cost, t.powerCost || {})) return;
-      const used = STATE[actor].hand.find(c => c.uid === t.cardUid);
-      if (used) STATE[actor].trash.push(used);
-      STATE[actor].hand = STATE[actor].hand.filter(c => c.uid !== t.cardUid);
-
-      if (t.type === 'disintegrate') {
-        targetUnit.damage = (targetUnit.damage || 0) + 3;
-        addLog(`💥 Disintegrate gây 3 sát thương lên ${targetUnit.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
-        if (targetUnit.damage >= targetUnit.might) {
-          removeUnit(opp, unitUid, true);
-          drawCards(actor, 1);
-          addLog(`☠️ ${targetUnit.name} bị tiêu diệt → Disintegrate rút thêm 1 lá!`, 'log-combat');
-        }
-      } else if (t.type === 'get_excited') {
-        const disc = STATE[actor].hand.shift();
-        const dmg = disc ? (disc.cost || 0) : 0;
-        if (disc) STATE[actor].trash.push(disc);
-        targetUnit.damage = (targetUnit.damage || 0) + dmg;
-        addLog(`💥 Get Excited! bỏ ${disc ? disc.name : '0 lá'} → gây ${dmg} sát thương lên ${targetUnit.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
-        if (targetUnit.damage >= targetUnit.might) {
-          removeUnit(opp, unitUid, true);
-          addLog(`☠️ ${targetUnit.name} bị tiêu diệt!`, 'log-combat');
-        }
-      } else if (t.type === 'charm') {
-        RiftEngine.moveUnitToBase(STATE, opp, unitUid);
-        addLog(`🌀 Charm di chuyển ${targetUnit.name} của địch về Căn Cứ!`, actor === 'player' ? 'log-player' : 'log-ai');
-      } else if (t.type === 'rune_prison') {
-        targetUnit.stunned = true;
-        addLog(`⛓️ Rune Prison Làm Choáng ${targetUnit.name} (không gây sát thương giao tranh lượt này)!`, actor === 'player' ? 'log-player' : 'log-ai');
-      }
       STATE.pendingCardTarget = null;
       render();
       updateCoachHint();
@@ -1869,12 +1889,204 @@ function simulateDamageAssignment(units, totalDamage, priorityUid = null, isAtta
   return RiftEngine.simulateDamageAssignment(units, totalDamage, isAttacker, priorityUid);
 }
 
+// --- SPELL CHOICE MODAL HELPERS (Discard / Target / Battlefield / Encore) ---
+function showChoiceModal({ title, subtitle = '', options = [], multiSelect = 1, allowCancel = true }) {
+  return new Promise(resolve => {
+    let overlay = document.getElementById('spellChoiceModal');
+    if (overlay) overlay.remove();
+    overlay = document.createElement('div');
+    overlay.id = 'spellChoiceModal';
+    overlay.className = 'modal-overlay';
+    overlay.style.zIndex = '9999';
+    const selected = new Set();
+    const box = document.createElement('div');
+    box.className = 'modal-box';
+    box.style.maxWidth = '520px';
+    box.innerHTML = `<h3 style="margin:0 0 6px;color:#ffd86b;">${title}</h3>` +
+      (subtitle ? `<p style="margin:0 0 12px;font-size:0.85rem;color:#b8c7de;">${subtitle}</p>` : '') +
+      `<div id="spellChoiceList" style="display:flex;flex-direction:column;gap:8px;max-height:320px;overflow-y:auto;margin-bottom:12px;"></div>` +
+      `<div style="display:flex;gap:8px;justify-content:flex-end;">` +
+      (multiSelect > 1 ? `<button id="btnSpellChoiceConfirm" class="btn btn-primary btn-sm" disabled>Xác Nhận (${multiSelect})</button>` : '') +
+      (allowCancel ? `<button id="btnSpellChoiceCancel" class="btn btn-outline btn-sm">Hủy</button>` : '') +
+      `</div>`;
+    overlay.appendChild(box);
+    document.body.appendChild(overlay);
+
+    const listEl = box.querySelector('#spellChoiceList');
+    const confirmBtn = box.querySelector('#btnSpellChoiceConfirm');
+    const cleanup = (val) => { overlay.remove(); resolve(val); };
+
+    options.forEach((opt, i) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn btn-outline btn-sm spell-choice-option';
+      btn.dataset.choiceIndex = String(i);
+      btn.style.textAlign = 'left';
+      btn.style.justifyContent = 'flex-start';
+      btn.textContent = opt.label;
+      btn.addEventListener('click', () => {
+        if (multiSelect === 1) {
+          cleanup(opt.value);
+          return;
+        }
+        if (selected.has(i)) {
+          selected.delete(i);
+          btn.classList.remove('btn-gold');
+          btn.classList.add('btn-outline');
+        } else if (selected.size < multiSelect) {
+          selected.add(i);
+          btn.classList.remove('btn-outline');
+          btn.classList.add('btn-gold');
+        }
+        if (confirmBtn) confirmBtn.disabled = selected.size !== multiSelect;
+      });
+      listEl.appendChild(btn);
+    });
+
+    if (confirmBtn) {
+      confirmBtn.addEventListener('click', () => {
+        const vals = [...selected].map(idx => options[idx].value);
+        cleanup(vals);
+      });
+    }
+    const cancelBtn = box.querySelector('#btnSpellChoiceCancel');
+    if (cancelBtn) cancelBtn.addEventListener('click', () => cleanup(null));
+  });
+}
+
+async function askDiscardChoice(actor, excludeCardUid) {
+  const candidates = STATE[actor].hand.filter(c => c.uid !== excludeCardUid);
+  if (candidates.length === 0) return null;
+  return showChoiceModal({
+    title: '🗑️ Get Excited! — Chọn 1 lá bài trên tay để bỏ',
+    subtitle: 'Sát thương gây ra sẽ bằng đúng chi phí Energy của lá bài bạn chọn bỏ.',
+    options: candidates.map(c => ({ label: `${c.name} (${c.cost || 0} Energy)`, value: c }))
+  });
+}
+
+async function askUnitChoice(units, title) {
+  if (!units || units.length === 0) return null;
+  if (units.length === 1) return units[0];
+  return showChoiceModal({
+    title,
+    options: units.map(u => ({
+      label: `${u.name} (${RiftEngine.getUnitCombatMight(u, false)} Might${u.damage ? `, đã nhận ${u.damage} dmg` : ''})`,
+      value: u
+    }))
+  });
+}
+
+async function askBattlefieldChoice(title) {
+  return showChoiceModal({
+    title,
+    options: STATE.battlefields.map((bf, i) => ({
+      label: `${bf.name} (Đồng minh: ${bf.playerUnits.length} | Địch: ${bf.aiUnits.length})`,
+      value: i
+    }))
+  });
+}
+
+async function castEncoreSpell(actor, handIdx, card) {
+  const p = STATE[actor];
+  const opp = getOpponentOf(actor);
+  const chosenModes = await showChoiceModal({
+    title: '🎤 Encore — Chọn 2 trong 4 hiệu ứng',
+    subtitle: 'Chọn đúng 2 hiệu ứng rồi bấm Xác Nhận.',
+    multiSelect: 2,
+    options: [
+      { label: '1. Gây 2 sát thương lên 1 đơn vị', value: 'dmg2' },
+      { label: '2. Triệu hồi 2 Tân Binh (1 Sức Mạnh) vào Căn Cứ', value: 'recruits2' },
+      { label: '3. Cho tối đa 2 đơn vị mỗi con +1 Sức Mạnh lượt này', value: 'buff2' },
+      { label: '4. Xem 2 lá đầu Bộ Bài Chính, rút 1 lá và đưa lá kia về đáy', value: 'scry2' }
+    ]
+  });
+  if (!chosenModes || chosenModes.length !== 2) return;
+  if (!spendEnergy(p, card.cost, card.powerCost || {})) return;
+  p.hand.splice(handIdx, 1);
+  p.trash.push(card);
+
+  for (const mode of chosenModes) {
+    if (mode === 'dmg2') {
+      const targets = [...getAllUnitsOf(opp), ...getAllUnitsOf(actor)];
+      const tgt = await askUnitChoice(targets, '🎤 Encore (1): Chọn 1 đơn vị để gây 2 sát thương');
+      if (tgt) {
+        const tgtOwner = findUnitByUid(opp, tgt.uid) ? opp : actor;
+        tgt.damage = (tgt.damage || 0) + 2;
+        addLog(`🎤 Encore gây 2 sát thương lên ${tgt.name}!`, actor === 'player' ? 'log-player' : 'log-ai');
+        if (tgt.damage >= RiftEngine.getUnitCombatMight(tgt, false)) {
+          removeUnit(tgtOwner, tgt.uid, true);
+          addLog(`☠️ ${tgt.name} đã bị tiêu diệt!`, 'log-combat');
+        }
+      }
+    } else if (mode === 'recruits2') {
+      for (let k = 0; k < 2; k++) {
+        p.base.push({
+          uid: nextUid(),
+          name: 'Tân Binh (Recruit)',
+          enName: 'Recruit Token',
+          type: 'unit',
+          cost: 0,
+          might: 1,
+          exhausted: true,
+          damage: 0,
+          imageUrl: card.imageUrl,
+          desc: 'Đơn vị Tân Binh 1 Sức Mạnh được triệu hồi từ Encore.'
+        });
+      }
+      addLog(`🎤 Encore triệu hồi 2 Tân Binh (1 Sức Mạnh) vào Căn Cứ!`, actor === 'player' ? 'log-player' : 'log-ai');
+    } else if (mode === 'buff2') {
+      const units = [...getAllUnitsOf(actor), ...getAllUnitsOf(opp)];
+      const picks = units.length <= 2 ? units : await showChoiceModal({
+        title: '🎤 Encore (3): Chọn tối đa 2 đơn vị nhận +1 Sức Mạnh lượt này',
+        multiSelect: Math.min(2, units.length),
+        allowCancel: false,
+        options: units.map(u => ({ label: `${u.name} (${RiftEngine.getUnitCombatMight(u, false)} Might)`, value: u }))
+      });
+      (picks || []).forEach(u => { u.tempMightMod = (u.tempMightMod || 0) + 1; });
+      addLog(`🎤 Encore tăng +1 Sức Mạnh lượt này cho ${(picks || []).map(u => u.name).join(', ') || '0 đơn vị'}!`, actor === 'player' ? 'log-player' : 'log-ai');
+    } else if (mode === 'scry2') {
+      const top = [];
+      if (p.deck.length > 0) top.push(p.deck.pop());
+      if (p.deck.length > 0) top.push(p.deck.pop());
+      if (top.length === 1) {
+        p.hand.push(top[0]);
+        addLog(`🎤 Encore rút ${top[0].name}!`, actor === 'player' ? 'log-player' : 'log-ai');
+      } else if (top.length === 2) {
+        const pick = await showChoiceModal({
+          title: '🎤 Encore (4): Chọn 1 lá để RÚT (lá còn lại về đáy Bộ Bài)',
+          allowCancel: false,
+          options: top.map(c => ({ label: `${c.name} (${c.cost} Energy)`, value: c }))
+        });
+        const drawn = pick || top[0];
+        const recycled = top.find(c => c !== drawn);
+        p.hand.push(drawn);
+        if (recycled) p.deck.unshift(recycled);
+        addLog(`🎤 Encore rút ${drawn.name} và đưa ${recycled ? recycled.name : ''} về đáy Bộ Bài!`, actor === 'player' ? 'log-player' : 'log-ai');
+      }
+    }
+  }
+  render();
+  updateCoachHint();
+}
+
+function getTotalPowerCost(card) {
+  return Object.values(card?.powerCost || {}).reduce((s, v) => s + (v || 0), 0);
+}
+
+function canDefyLastSpell(sd, ownerKey) {
+  if (!sd || !sd.lastSpell) return false;
+  if (sd.lastSpell.owner === ownerKey) return false;
+  const c = sd.lastSpell.card;
+  return (c.cost || 0) <= 4 && getTotalPowerCost(c) <= 1;
+}
+
 function openShowdown(bfIndex, attacker) {
   STATE.showdown = {
     bfIndex,
     attacker,
     playerBonus: 0,
     aiBonus: 0,
+    lastSpell: null,
     priorityTargetUid: null,
     playerTargetOrder: [],
     aiTargetOrder: [],
@@ -1970,7 +2182,11 @@ function renderShowdownModal() {
   const owners = RiftEngine.getShowdownReactionOwners(STATE.mode, getActiveHumanKey(), sd.reactionTurn);
   let anyReaction = false;
 
-  const SUPPORTED_SD_EFFECTS = new Set(['assault_3', 'combat_buff_2', 'combat_buff_3', 'defy', 'rune_prison', 'find_your_center']);
+  const SUPPORTED_SD_EFFECTS = new Set([
+    'assault_3', 'combat_buff_2', 'combat_buff_3', 'defy', 'rune_prison',
+    'find_your_center', 'disintegrate', 'get_excited',
+    'high_note', 'moonlight_affliction', 'for_demacia'
+  ]);
   owners.forEach(ownerKey => {
     const usableSd = RiftEngine.getUsableActions(STATE, ownerKey, 'SHOWDOWN_OPEN');
     const reactions = STATE[ownerKey].hand.filter(c => {
@@ -1980,37 +2196,144 @@ function renderShowdownModal() {
     if (reactions.length === 0) return;
     anyReaction = true;
     const ownerLabel = ownerKey === 'player' ? (STATE.mode === 'pvp' ? 'Người Chơi 1' : 'Bạn') : 'Người Chơi 2';
+    const oppKey = RiftEngine.getOpponent(ownerKey);
     const isAtk = ownerKey === sd.attacker;
     reactions.forEach(c => {
       const isSupported = SUPPORTED_SD_EFFECTS.has(c.effect);
-      const canPay = isSupported && usableSd.hand[c.uid]?.usable;
+      const defyBlocked = c.effect === 'defy' && !canDefyLastSpell(sd, ownerKey);
+      const canPay = isSupported && !defyBlocked && usableSd.hand[c.uid]?.usable;
       const bonus = RiftEngine.getCombatSpellBonus(c, isAtk);
       const btn = document.createElement('button');
       btn.className = 'btn btn-gold btn-sm';
       btn.disabled = !canPay;
       btn.innerHTML = `${STATE.mode === 'pvp' ? `[${ownerLabel}] ` : ''}${c.name} <span class="rb-badge-energy">${RB_ICONS.energy}${c.cost}</span>` +
-        (!isSupported ? ' <small>(chưa hỗ trợ)</small>' : (c.effect === 'assault_3' && !isAtk ? ' <small>(+0 khi thủ)</small>' : ''));
-      btn.addEventListener('click', () => {
-        if (!isSupported) return;
-        if (!spendEnergy(STATE[ownerKey], c.cost, c.powerCost || {})) return;
-        STATE[ownerKey].trash.push(c);
-        STATE[ownerKey].hand = STATE[ownerKey].hand.filter(x => x.uid !== c.uid);
+        (!isSupported ? ' <small>(chưa hỗ trợ)</small>'
+          : defyBlocked ? ' <small>(cần phép địch ≤4E/≤1P)</small>'
+          : (c.effect === 'assault_3' && !isAtk ? ' <small>(+0 khi thủ)</small>' : ''));
+      btn.addEventListener('click', async () => {
+        if (!isSupported || defyBlocked) return;
+        const oppLane = ownerKey === 'player' ? bf.aiUnits : bf.playerUnits;
+        const myLane = ownerKey === 'player' ? bf.playerUnits : bf.aiUnits;
+
         if (c.effect === 'defy') {
-          // Defy: hủy bonus phép vừa dùng của đối thủ
-          if (ownerKey === 'player') sd.aiBonus = 0;
-          else sd.playerBonus = 0;
-          addLog(`🛡️ ${ownerLabel} dùng Defy phản phép — hủy bonus phép của đối thủ!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
+          if (!canDefyLastSpell(sd, ownerKey)) return;
+          if (!spendEnergy(STATE[ownerKey], c.cost, c.powerCost || {})) return;
+          STATE[ownerKey].trash.push(c);
+          STATE[ownerKey].hand = STATE[ownerKey].hand.filter(x => x.uid !== c.uid);
+          const counteredName = sd.lastSpell.card.name;
+          if (typeof sd.lastSpell.revert === 'function') sd.lastSpell.revert();
+          sd.lastSpell = null;
+          addLog(`🛡️ ${ownerLabel} dùng Defy phản phép — vô hiệu hóa ${counteredName}!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
         } else if (c.effect === 'rune_prison') {
-          const oppLane = ownerKey === 'player' ? bf.aiUnits : bf.playerUnits;
-          if (oppLane[0]) oppLane[0].stunned = true;
-          addLog(`⛓️ ${ownerLabel} dùng Rune Prison Làm Choáng đơn vị địch trong Showdown!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
+          const target = await askUnitChoice(oppLane, '⛓️ Rune Prison: Chọn 1 đơn vị địch để Làm Choáng');
+          if (!target) return;
+          if (!spendEnergy(STATE[ownerKey], c.cost, c.powerCost || {})) return;
+          STATE[ownerKey].trash.push(c);
+          STATE[ownerKey].hand = STATE[ownerKey].hand.filter(x => x.uid !== c.uid);
+          target.stunned = true;
+          sd.lastSpell = { owner: ownerKey, card: c, revert: () => { target.stunned = false; } };
+          addLog(`⛓️ ${ownerLabel} dùng Rune Prison Làm Choáng ${target.name} trong Showdown!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
+        } else if (c.effect === 'disintegrate') {
+          const target = await askUnitChoice(oppLane, '💥 Disintegrate: Chọn 1 đơn vị địch tại Chiến Trường để gây 3 sát thương');
+          if (!target) return;
+          if (!spendEnergy(STATE[ownerKey], c.cost, c.powerCost || {})) return;
+          STATE[ownerKey].trash.push(c);
+          STATE[ownerKey].hand = STATE[ownerKey].hand.filter(x => x.uid !== c.uid);
+          const prevDmg = target.damage || 0;
+          target.damage = prevDmg + 3;
+          let killed = false;
+          if (target.damage >= RiftEngine.getUnitCombatMight(target, oppKey === sd.attacker)) {
+            killed = true;
+            removeUnit(oppKey, target.uid, true);
+            drawCards(ownerKey, 1);
+          }
+          sd.lastSpell = {
+            owner: ownerKey,
+            card: c,
+            revert: () => {
+              target.damage = prevDmg;
+              if (killed) {
+                const tIdx = STATE[oppKey].trash.findIndex(x => x.uid === target.uid);
+                if (tIdx !== -1) STATE[oppKey].trash.splice(tIdx, 1);
+                oppLane.push(target);
+              }
+            }
+          };
+          addLog(`💥 ${ownerLabel} dùng Disintegrate gây 3 sát thương lên ${target.name}${killed ? ' (hạ & rút 1 lá!)' : ''}!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
+        } else if (c.effect === 'get_excited') {
+          const target = await askUnitChoice(oppLane, '💥 Get Excited!: Chọn 1 đơn vị địch tại Chiến Trường');
+          if (!target) return;
+          const disc = await askDiscardChoice(ownerKey, c.uid);
+          if (!disc) return;
+          if (!spendEnergy(STATE[ownerKey], c.cost, c.powerCost || {})) return;
+          STATE[ownerKey].trash.push(c);
+          STATE[ownerKey].hand = STATE[ownerKey].hand.filter(x => x.uid !== c.uid && x.uid !== disc.uid);
+          STATE[ownerKey].trash.push(disc);
+          const dmg = disc.cost || 0;
+          const prevDmg = target.damage || 0;
+          target.damage = prevDmg + dmg;
+          let killed = false;
+          if (target.damage >= RiftEngine.getUnitCombatMight(target, oppKey === sd.attacker)) {
+            killed = true;
+            removeUnit(oppKey, target.uid, true);
+          }
+          sd.lastSpell = {
+            owner: ownerKey,
+            card: c,
+            revert: () => {
+              target.damage = prevDmg;
+              if (killed) {
+                const tIdx = STATE[oppKey].trash.findIndex(x => x.uid === target.uid);
+                if (tIdx !== -1) STATE[oppKey].trash.splice(tIdx, 1);
+                oppLane.push(target);
+              }
+            }
+          };
+          addLog(`💥 ${ownerLabel} dùng Get Excited! bỏ ${disc.name} (${dmg}E) gây ${dmg} sát thương lên ${target.name}!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
+        } else if (c.effect === 'high_note' || c.effect === 'moonlight_affliction') {
+          const allSdUnits = [...oppLane, ...myLane];
+          const target = await askUnitChoice(allSdUnits, `🎵 ${c.name}: Chọn 1 đơn vị để giảm Sức Mạnh lượt này`);
+          if (!target) return;
+          if (!spendEnergy(STATE[ownerKey], c.cost, c.powerCost || {})) return;
+          STATE[ownerKey].trash.push(c);
+          STATE[ownerKey].hand = STATE[ownerKey].hand.filter(x => x.uid !== c.uid);
+          const exhaustedCount = getAllUnitsOf(ownerKey).filter(u => u.exhausted).length;
+          const delta = c.effect === 'high_note' ? exhaustedCount : 10;
+          target.tempMightMod = (target.tempMightMod || 0) - delta;
+          sd.lastSpell = { owner: ownerKey, card: c, revert: () => { target.tempMightMod = (target.tempMightMod || 0) + delta; } };
+          addLog(`🎵 ${ownerLabel} dùng ${c.name}: ${target.name} bị -${delta} Sức Mạnh lượt này!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
+        } else if (c.effect === 'for_demacia') {
+          const bfIdx = await askBattlefieldChoice('🛡️ For Demacia!: Chọn 1 Chiến Trường cho đồng minh nhận [Shield 2]');
+          if (bfIdx === null || bfIdx === undefined) return;
+          if (!spendEnergy(STATE[ownerKey], c.cost, c.powerCost || {})) return;
+          STATE[ownerKey].trash.push(c);
+          STATE[ownerKey].hand = STATE[ownerKey].hand.filter(x => x.uid !== c.uid);
+          const lane = RiftEngine.getLane(STATE.battlefields[bfIdx], ownerKey);
+          lane.forEach(u => { u.tempShield = (u.tempShield || 0) + 2; });
+          sd.lastSpell = { owner: ownerKey, card: c, revert: () => { lane.forEach(u => { u.tempShield = Math.max(0, (u.tempShield || 0) - 2); }); } };
+          addLog(`🛡️ ${ownerLabel} dùng For Demacia! tại ${STATE.battlefields[bfIdx].name}: đồng minh nhận [Shield 2] lượt này!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
         } else if (c.effect === 'find_your_center') {
+          if (!spendEnergy(STATE[ownerKey], c.cost, c.powerCost || {})) return;
+          STATE[ownerKey].trash.push(c);
+          STATE[ownerKey].hand = STATE[ownerKey].hand.filter(x => x.uid !== c.uid);
           drawCards(ownerKey, 1);
           if (STATE[ownerKey].runeDeck.length > 0) { const r = STATE[ownerKey].runeDeck.pop(); r.exhausted = true; STATE[ownerKey].runes.push(r); }
+          sd.lastSpell = { owner: ownerKey, card: c, revert: () => {} };
           addLog(`✨ ${ownerLabel} dùng Find Your Center: Rút 1 lá & lật 1 Cổ Ngữ xoay ngang!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
         } else {
+          if (!spendEnergy(STATE[ownerKey], c.cost, c.powerCost || {})) return;
+          STATE[ownerKey].trash.push(c);
+          STATE[ownerKey].hand = STATE[ownerKey].hand.filter(x => x.uid !== c.uid);
           if (ownerKey === 'player') sd.playerBonus += bonus;
           else sd.aiBonus += bonus;
+          sd.lastSpell = {
+            owner: ownerKey,
+            card: c,
+            revert: () => {
+              if (ownerKey === 'player') sd.playerBonus -= bonus;
+              else sd.aiBonus -= bonus;
+            }
+          };
           addLog(`⚡ ${ownerLabel} dùng ${c.name} → +${bonus} Sức Mạnh!`, ownerKey === 'player' ? 'log-player' : 'log-ai');
         }
         renderShowdownModal();
